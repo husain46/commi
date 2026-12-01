@@ -1,0 +1,86 @@
+import { connection } from "next/server";
+import { addDays, todayISO } from "@/lib/date";
+import { EMPTY_LOG, PRAYERS, prayersDone, type DeenLog } from "@/lib/deen";
+import { getPrayerTimes } from "@/lib/prayer-times";
+import { createClient } from "@/lib/supabase/server";
+import { DeenCard, type DayDots } from "./deen-card";
+
+// How far back we look to count the streak.
+const STREAK_LOOKBACK_DAYS = 60;
+
+// Server part: loads today's log, recent history and prayer times, then hands
+// them to the interactive card.
+export async function DeenSection() {
+  await connection();
+  const today = todayISO();
+  const tomorrow = addDays(today, 1);
+  const from = addDays(today, -(STREAK_LOOKBACK_DAYS - 1));
+
+  const supabase = await createClient();
+  const [times, tomorrowTimes, claims, history] = await Promise.all([
+    getPrayerTimes(today),
+    getPrayerTimes(tomorrow),
+    supabase.auth.getClaims(),
+    supabase
+      .from("deen_log")
+      .select("date, fajr, dhuhr, asr, maghrib, isha, quran, quran_note")
+      .gte("date", from)
+      .lte("date", today)
+      .order("date", { ascending: false }),
+  ]);
+
+  const userId = claims.data?.claims.sub ?? "";
+  const rows = history.data ?? [];
+  const byDate = new Map(rows.map((r) => [r.date as string, r]));
+
+  const todayRow = byDate.get(today);
+  const initial: DeenLog = todayRow
+    ? {
+        ...EMPTY_LOG,
+        ...Object.fromEntries(PRAYERS.map((p) => [p.key, Boolean(todayRow[p.key])])),
+        quran: Boolean(todayRow.quran),
+        quran_note: todayRow.quran_note ?? "",
+      }
+    : EMPTY_LOG;
+
+  // Past days only — today is computed live in the card as you tick.
+  const pastDays: DayDots[] = [];
+  for (let i = 1; i < STREAK_LOOKBACK_DAYS; i++) {
+    const date = addDays(today, -i);
+    const row = byDate.get(date);
+    pastDays.push({ date, prayers: row ? prayersDone(row) : 0 });
+  }
+
+  return (
+    <DeenCard
+      userId={userId}
+      today={today}
+      times={times}
+      tomorrowFajr={tomorrowTimes?.fajr ?? null}
+      initial={initial}
+      pastDays={pastDays}
+      loadError={history.error ? "Couldn't load your log. Refresh to try again." : null}
+    />
+  );
+}
+
+export function DeenSkeleton() {
+  return (
+    <div className="rounded-2xl border border-line bg-card p-5 md:p-6">
+      <div className="flex items-center justify-between">
+        <div className="h-5 w-16 rounded-full bg-line/80" />
+        <div className="h-4 w-12 rounded-full bg-line/60" />
+      </div>
+      <div className="mt-5 flex gap-2">
+        {Array.from({ length: 7 }).map((_, i) => (
+          <div key={i} className="h-3 w-3 rounded-full bg-line/70" />
+        ))}
+      </div>
+      <div className="mt-6 space-y-2.5">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <div key={i} className="h-[60px] rounded-xl bg-line/40" />
+        ))}
+      </div>
+    </div>
+  );
+}

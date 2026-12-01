@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { DeenSection, DeenSkeleton } from "@/components/deen/deen-section";
 import { Stagger, StaggerItem } from "@/components/motion";
 import { EmptyCard, PageHeader } from "@/components/page-header";
 import { todayLabel } from "@/lib/date";
@@ -21,9 +22,11 @@ export default function TodayPage() {
         }
         title="Today"
       />
-      <Stagger className="grid gap-5 md:grid-cols-2">
+      <Stagger className="grid gap-5 items-start md:grid-cols-2">
         <StaggerItem>
-          <EmptyCard title="Deen" note="5 prayers + Quran — coming in step 2." />
+          <Suspense fallback={<DeenSkeleton />}>
+            <DeenSection />
+          </Suspense>
         </StaggerItem>
         <StaggerItem>
           <EmptyCard title="Work" note="Targets, follow-ups and tasks — coming in step 3." />

@@ -19,3 +19,17 @@ export function todayLabel(now: Date = new Date()) {
     month: "long",
   }).format(now);
 }
+
+// Move a YYYY-MM-DD date by n days (calendar math only, no timezone drift).
+export function addDays(iso: string, n: number) {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}
+
+// "Tue" style short weekday for a YYYY-MM-DD date.
+export function weekdayShort(iso: string) {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Intl.DateTimeFormat("en-IN", { weekday: "short", timeZone: "UTC" }).format(
+    new Date(Date.UTC(y, m - 1, d)),
+  );
+}
