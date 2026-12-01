@@ -1,5 +1,9 @@
 // Shared Lead types + helpers (safe to import from server and client).
 
+import { formatMoney, type Currency } from "./money";
+
+export type { Currency };
+
 export const STATUSES = [
   { key: "new", label: "New" },
   { key: "talking", label: "Talking" },
@@ -34,23 +38,12 @@ export type Lead = {
   tax_id: string | null; // GSTIN (India) or EIN / tax ID (US)
 };
 
-export type Currency = "INR" | "USD";
-
 // The editable fields (everything except id + created_at).
 export type LeadInput = Omit<Lead, "id" | "created_at">;
 
 // One string literal (not joined with +) so Supabase can read the column list.
 export const LEAD_COLUMNS =
   "id, clinic_name, doctor_name, phone, email, city, country, status, next_follow_up, notes, created_at, demo_url, quote_amount, quote_currency, care_plan_monthly, quote_details, billing_name, billing_address, tax_id";
-
-// 25000 → "₹25,000"   1500 → "$1,500"
-export function formatMoney(amount: number, currency: Currency) {
-  return new Intl.NumberFormat(currency === "INR" ? "en-IN" : "en-US", {
-    style: "currency",
-    currency,
-    maximumFractionDigits: amount % 1 === 0 ? 0 : 2,
-  }).format(amount);
-}
 
 // "₹25,000 + ₹2,000/mo" — null when nothing is quoted yet.
 export function quoteSummary(lead: Pick<Lead, "quote_amount" | "care_plan_monthly" | "quote_currency">) {

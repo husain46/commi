@@ -1,0 +1,72 @@
+import { connection } from "next/server";
+import { todayISO } from "@/lib/date";
+import { DEFAULT_SETTINGS, PAYMENT_COLUMNS, type Payment, type Settings } from "@/lib/money";
+import { createClient } from "@/lib/supabase/server";
+import { MoneyBoard, type LeadOption } from "./money-board";
+
+// Server part: loads payments, settings and leads (for linking a payment to a
+// lead + expected care plan income), then hands them to the interactive page.
+export async function MoneySection() {
+  await connection();
+  const today = todayISO();
+  const supabase = await createClient();
+
+  const [claims, payments, settings, leads] = await Promise.all([
+    supabase.auth.getClaims(),
+    supabase.from("payments").select(PAYMENT_COLUMNS).order("created_at", { ascending: false }),
+    supabase
+      .from("settings")
+      .select("monthly_goal_inr, usd_to_inr, target_whatsapps, target_calls, target_emails")
+      .maybeSingle(),
+    supabase
+      .from("leads")
+      .select("id, clinic_name, billing_name, status, quote_amount, quote_currency, care_plan_monthly")
+      .order("clinic_name", { ascending: true }),
+  ]);
+
+  const s = settings.data;
+  const cleanSettings: Settings = s
+    ? {
+        monthly_goal_inr: Number(s.monthly_goal_inr),
+        usd_to_inr: Number(s.usd_to_inr),
+        target_whatsapps: s.target_whatsapps,
+        target_calls: s.target_calls,
+        target_emails: s.target_emails,
+      }
+    : DEFAULT_SETTINGS;
+
+  return (
+    <MoneyBoard
+      userId={claims.data?.claims.sub ?? ""}
+      today={today}
+      initialPayments={((payments.data ?? []) as Payment[]).map((p) => ({ ...p, amount: Number(p.amount) }))}
+      initialSettings={cleanSettings}
+      leads={(leads.data ?? []) as LeadOption[]}
+      loadError={Boolean(payments.error || settings.error)}
+    />
+  );
+}
+
+export function MoneySkeleton() {
+  return (
+    <div>
+      <div className="mb-5 flex items-center justify-between">
+        <div className="h-4 w-32 rounded-full bg-line/70" />
+        <div className="h-10 w-28 rounded-xl bg-line/50" />
+      </div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div key={i} className="h-[132px] rounded-2xl border border-line bg-card p-5">
+            <div className="h-3 w-16 rounded-full bg-line/70" />
+            <div className="mt-4 h-7 w-24 rounded-full bg-line/60" />
+            <div className="mt-4 h-2 w-full rounded-full bg-line/40" />
+          </div>
+        ))}
+      </div>
+      <div className="mt-5 grid gap-5 lg:grid-cols-5">
+        <div className="h-72 rounded-2xl border border-line bg-card lg:col-span-2" />
+        <div className="h-72 rounded-2xl border border-line bg-card lg:col-span-3" />
+      </div>
+    </div>
+  );
+}
