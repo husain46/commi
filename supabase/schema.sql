@@ -1,0 +1,152 @@
+-- =====================================================================
+-- DopeOrca Daily — full database schema
+-- Paste this whole file into Supabase → SQL Editor → Run.
+-- Safe to run more than once.
+-- =====================================================================
+
+-- ---------------------------------------------------------------------
+-- deen_log — one row per day: 5 prayers + Quran
+-- ---------------------------------------------------------------------
+create table if not exists public.deen_log (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  date        date not null,
+  fajr        boolean not null default false,
+  dhuhr       boolean not null default false,
+  asr         boolean not null default false,
+  maghrib     boolean not null default false,
+  isha        boolean not null default false,
+  quran       boolean not null default false,
+  quran_note  text,
+  created_at  timestamptz not null default now(),
+  unique (user_id, date)
+);
+
+-- ---------------------------------------------------------------------
+-- daily_work — one row per day: outreach counts done
+-- ---------------------------------------------------------------------
+create table if not exists public.daily_work (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  date        date not null,
+  whatsapps   integer not null default 0 check (whatsapps >= 0),
+  calls       integer not null default 0 check (calls >= 0),
+  emails      integer not null default 0 check (emails >= 0),
+  created_at  timestamptz not null default now(),
+  unique (user_id, date)
+);
+
+-- ---------------------------------------------------------------------
+-- tasks — simple daily to-dos
+-- ---------------------------------------------------------------------
+create table if not exists public.tasks (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  title       text not null,
+  date        date not null,
+  done        boolean not null default false,
+  created_at  timestamptz not null default now()
+);
+create index if not exists tasks_user_date_idx on public.tasks (user_id, date);
+
+-- ---------------------------------------------------------------------
+-- leads — dental clinics (India + US)
+-- ---------------------------------------------------------------------
+create table if not exists public.leads (
+  id              uuid primary key default gen_random_uuid(),
+  user_id         uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  clinic_name     text not null,
+  doctor_name     text,
+  phone           text,
+  email           text,
+  city            text,
+  country         text not null default 'IN' check (country in ('IN', 'US')),
+  status          text not null default 'new'
+                  check (status in ('new', 'talking', 'demo', 'won', 'lost')),
+  next_follow_up  date,
+  notes           text,
+  created_at      timestamptz not null default now()
+);
+create index if not exists leads_user_status_idx   on public.leads (user_id, status);
+create index if not exists leads_user_followup_idx on public.leads (user_id, next_follow_up);
+
+-- ---------------------------------------------------------------------
+-- payments — website + care plan income
+-- ---------------------------------------------------------------------
+create table if not exists public.payments (
+  id           uuid primary key default gen_random_uuid(),
+  user_id      uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  client_name  text not null,
+  lead_id      uuid references public.leads (id) on delete set null,
+  amount       numeric(12, 2) not null check (amount >= 0),
+  currency     text not null default 'INR' check (currency in ('INR', 'USD')),
+  type         text not null default 'website' check (type in ('website', 'care_plan')),
+  status       text not null default 'pending' check (status in ('pending', 'paid')),
+  due_date     date,
+  paid_date    date,
+  created_at   timestamptz not null default now()
+);
+create index if not exists payments_user_status_idx on public.payments (user_id, status);
+create index if not exists payments_user_paid_idx   on public.payments (user_id, paid_date);
+
+-- ---------------------------------------------------------------------
+-- settings — one row per user
+-- ---------------------------------------------------------------------
+create table if not exists public.settings (
+  user_id           uuid primary key default auth.uid() references auth.users (id) on delete cascade,
+  monthly_goal_inr  numeric(12, 2) not null default 60000,
+  usd_to_inr        numeric(10, 2) not null default 85,
+  target_whatsapps  integer not null default 20,
+  target_calls      integer not null default 10,
+  target_emails     integer not null default 20,
+  created_at        timestamptz not null default now()
+);
+
+-- =====================================================================
+-- Row Level Security: only the owner can read/write their own rows
+-- =====================================================================
+do $$
+declare
+  t text;
+begin
+  foreach t in array array['deen_log', 'daily_work', 'tasks', 'leads', 'payments', 'settings']
+  loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('drop policy if exists "owner_all" on public.%I', t);
+    execute format(
+      'create policy "owner_all" on public.%I for all to authenticated
+         using ((select auth.uid()) = user_id)
+         with check ((select auth.uid()) = user_id)',
+      t
+    );
+    execute format('grant select, insert, update, delete on public.%I to authenticated', t);
+    execute format('revoke all on public.%I from anon', t);
+  end loop;
+end
+$$;
+
+-- =====================================================================
+-- Auto-create the settings row when a user is created
+-- =====================================================================
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  insert into public.settings (user_id) values (new.id)
+  on conflict (user_id) do nothing;
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- Backfill settings for any user that already exists.
+insert into public.settings (user_id)
+select id from auth.users
+on conflict (user_id) do nothing;
