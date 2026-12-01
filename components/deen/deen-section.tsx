@@ -1,25 +1,26 @@
 import { connection } from "next/server";
 import { addDays, todayISO } from "@/lib/date";
-import { EMPTY_LOG, PRAYERS, prayersDone, type DeenLog } from "@/lib/deen";
-import { getPrayerTimes } from "@/lib/prayer-times";
+import { DEFAULT_PRAYER_TIMES } from "@/lib/config";
+import { EMPTY_LOG, PRAYERS, prayersDone, type DeenLog, type PrayerTimes } from "@/lib/deen";
 import { createClient } from "@/lib/supabase/server";
 import { DeenCard, type DayDots } from "./deen-card";
 
 // How far back we look to count the streak.
 const STREAK_LOOKBACK_DAYS = 60;
 
-// Server part: loads today's log, recent history and prayer times, then hands
+// Server part: loads today's log, recent history and Shahid's prayer times, then hands
 // them to the interactive card.
 export async function DeenSection() {
   await connection();
   const today = todayISO();
-  const tomorrow = addDays(today, 1);
   const from = addDays(today, -(STREAK_LOOKBACK_DAYS - 1));
 
   const supabase = await createClient();
-  const [times, tomorrowTimes, claims, history] = await Promise.all([
-    getPrayerTimes(today),
-    getPrayerTimes(tomorrow),
+  const [settings, claims, history] = await Promise.all([
+    supabase
+      .from("settings")
+      .select("fajr_time, dhuhr_time, asr_time, maghrib_time, isha_time")
+      .maybeSingle(),
     supabase.auth.getClaims(),
     supabase
       .from("deen_log")
@@ -30,6 +31,10 @@ export async function DeenSection() {
   ]);
 
   const userId = claims.data?.claims.sub ?? "";
+  const saved = settings.data as Record<string, string | null> | null;
+  const times = Object.fromEntries(
+    PRAYERS.map((p) => [p.key, saved?.[`${p.key}_time`] || DEFAULT_PRAYER_TIMES[p.key]]),
+  ) as PrayerTimes;
   const rows = history.data ?? [];
   const byDate = new Map(rows.map((r) => [r.date as string, r]));
 
@@ -55,8 +60,7 @@ export async function DeenSection() {
     <DeenCard
       userId={userId}
       today={today}
-      times={times}
-      tomorrowFajr={tomorrowTimes?.fajr ?? null}
+      initialTimes={times}
       initial={initial}
       pastDays={pastDays}
       loadError={history.error ? "Couldn't load your log. Refresh to try again." : null}

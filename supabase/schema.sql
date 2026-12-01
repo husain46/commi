@@ -99,8 +99,21 @@ create table if not exists public.settings (
   target_whatsapps  integer not null default 20,
   target_calls      integer not null default 10,
   target_emails     integer not null default 20,
+  fajr_time         text not null default '05:40',
+  dhuhr_time        text not null default '12:40',
+  asr_time          text not null default '16:10',
+  maghrib_time      text not null default '18:05',
+  isha_time         text not null default '19:20',
   created_at        timestamptz not null default now()
 );
+
+-- Prayer times (HH:MM, 24h) — edited from the app. Added in step 2;
+-- these lines add them to a settings table created before that.
+alter table public.settings add column if not exists fajr_time    text not null default '05:40';
+alter table public.settings add column if not exists dhuhr_time   text not null default '12:40';
+alter table public.settings add column if not exists asr_time     text not null default '16:10';
+alter table public.settings add column if not exists maghrib_time text not null default '18:05';
+alter table public.settings add column if not exists isha_time    text not null default '19:20';
 
 -- =====================================================================
 -- Row Level Security: only the owner can read/write their own rows

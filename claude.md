@@ -18,7 +18,7 @@ Only ONE user (Shahid). No public sign-up. Data must sync across all devices.
 - Tailwind CSS
 - Framer Motion (animations + page transitions)
 - Supabase (email/password auth + Postgres database) using `@supabase/ssr`
-- Prayer times: Aladhan API (free, no key)
+- Prayer times: entered by Shahid in the app (no API)
 - Hosting: Vercel
 - Installable on phone as a PWA (manifest + icons)
 
@@ -49,10 +49,7 @@ All pages except `/login` are protected (redirect to `/login` if not signed in).
 ## Timezone + prayer settings
 
 - All "today" dates use `Asia/Kolkata`.
-- Prayer times from Aladhan:
-  `https://api.aladhan.com/v1/timingsByCity?city=Mumbai&country=India&method=1&school=1`
-  (method 1 = Karachi, school 1 = Hanafi). Keep these as constants in `lib/config.ts` so they're easy to change.
-- Cache the prayer times for the day (don't call the API on every render).
+- Prayer times are NOT fetched from any API. Shahid sets them himself (usually at night for the next day) with "Edit times" on the Deen card. They are stored in `settings` (`fajr_time` … `isha_time`, text `HH:MM`). Starting values live in `lib/config.ts`.
 
 ## Database (Supabase)
 
@@ -63,7 +60,7 @@ Every table has `user_id uuid references auth.users` and Row Level Security so o
 - `tasks` — `title`, `date`, `done`
 - `leads` — `clinic_name`, `doctor_name`, `phone`, `email`, `city`, `country` (`IN` | `US`), `status` (`new` | `talking` | `demo` | `won` | `lost`), `next_follow_up` (date), `notes`, `created_at`
 - `payments` — `client_name`, `lead_id` (nullable), `amount`, `currency` (`INR` | `USD`), `type` (`website` | `care_plan`), `status` (`pending` | `paid`), `due_date`, `paid_date`
-- `settings` — one row per user: `monthly_goal_inr` (default 60000), `usd_to_inr` (default 85), `target_whatsapps` (20), `target_calls` (10), `target_emails` (20)
+- `settings` — one row per user: `monthly_goal_inr` (default 60000), `usd_to_inr` (default 85), `target_whatsapps` (20), `target_calls` (10), `target_emails` (20), `fajr_time` `dhuhr_time` `asr_time` `maghrib_time` `isha_time` (text `HH:MM`)
 
 Keep all SQL in `supabase/schema.sql` so Shahid can paste it into the Supabase SQL editor.
 
@@ -96,7 +93,7 @@ Shahid will say "Do step X". Do only that step.
 
 ### Step 2 — Today page: Deen
 
-- Fetch today's Mumbai prayer times from Aladhan (cached daily).
+- Prayer times come from `settings`; an "Edit times" panel on the Deen card lets Shahid change them.
 - 5 prayer cards in order with their time, a tick box, and "next prayer" highlighted with a countdown.
 - Quran tick box + optional short note.
 - Save to `deen_log` for today; show a small 7-day streak row (dots for each day).

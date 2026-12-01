@@ -21,8 +21,7 @@ export type DayDots = { date: string; prayers: number };
 type Props = {
   userId: string;
   today: string;
-  times: PrayerTimes | null;
-  tomorrowFajr: string | null;
+  initialTimes: PrayerTimes;
   initial: DeenLog;
   pastDays: DayDots[]; // newest first, starting yesterday
   loadError: string | null;
@@ -30,12 +29,14 @@ type Props = {
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 
-export function DeenCard({ userId, today, times, tomorrowFajr, initial, pastDays, loadError }: Props) {
+export function DeenCard({ userId, today, initialTimes, initial, pastDays, loadError }: Props) {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
   const [log, setLog] = useState<DeenLog>(initial);
   const [error, setError] = useState<string | null>(loadError);
   const [noteState, setNoteState] = useState<SaveState>("idle");
+  const [times, setTimes] = useState<PrayerTimes>(initialTimes);
+  const [editing, setEditing] = useState(false);
   const now = useNow();
 
   // Saves run one after another so fast double-taps land in the right order.
@@ -89,7 +90,25 @@ export function DeenCard({ userId, today, times, tomorrowFajr, initial, pastDays
     if (now !== null && todayISO(new Date(now)) !== today) router.refresh();
   }, [now, today, router]);
 
-  const next = nextPrayer(now, today, times, tomorrowFajr);
+  async function saveTimes(nextTimes: PrayerTimes) {
+    const previous = times;
+    setTimes(nextTimes);
+    setEditing(false);
+    setError(null);
+    const { error } = await supabase.from("settings").upsert(
+      {
+        user_id: userId,
+        ...Object.fromEntries(PRAYERS.map((p) => [`${p.key}_time`, nextTimes[p.key]])),
+      },
+      { onConflict: "user_id" },
+    );
+    if (error) {
+      setTimes(previous);
+      setError("Couldn't save prayer times — check your connection.");
+    }
+  }
+
+  const next = nextPrayer(now, today, times);
 
   const doneToday = prayersDone(log);
   const week: DayDots[] = [
@@ -145,27 +164,55 @@ export function DeenCard({ userId, today, times, tomorrowFajr, initial, pastDays
         </p>
       </div>
 
-      {/* Next prayer */}
-      <div className="mt-5 flex h-11 items-center justify-between rounded-xl border border-line bg-base/60 px-4 text-sm">
-        {next ? (
-          <>
-            <span className="text-muted">
-              Next ·{" "}
-              <span className="font-medium text-ink">
-                {next.name}
-                {next.tomorrow && " (tomorrow)"}
+      {/* Next prayer + edit times */}
+      <div className="mt-5 flex items-center gap-2">
+        <div className="flex h-11 min-w-0 flex-1 items-center justify-between rounded-xl border border-line bg-base/60 px-4 text-sm">
+          {next ? (
+            <>
+              <span className="truncate text-muted">
+                Next ·{" "}
+                <span className="font-medium text-ink">
+                  {next.name}
+                  {next.tomorrow && " (tomorrow)"}
+                </span>
               </span>
-            </span>
-            <span className="font-mono text-[13px] tabular-nums text-chiffon">
-              in {formatCountdown(next.at - (now ?? next.at))}
-            </span>
-          </>
-        ) : (
-          <span className="text-muted">
-            {times || now === null ? " " : "Prayer times unavailable right now"}
-          </span>
-        )}
+              <span className="shrink-0 font-mono text-[13px] tabular-nums text-chiffon">
+                in {formatCountdown(next.at - (now ?? next.at))}
+              </span>
+            </>
+          ) : (
+            <span>&nbsp;</span>
+          )}
+        </div>
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.94 }}
+          onClick={() => setEditing((e) => !e)}
+          aria-expanded={editing}
+          className={`h-11 shrink-0 rounded-xl border px-3.5 text-sm font-medium transition-colors ${
+            editing
+              ? "border-accent bg-accent/10 text-chiffon"
+              : "border-line bg-base/60 text-muted hover:text-ink"
+          }`}
+        >
+          {editing ? "Close" : "Edit times"}
+        </motion.button>
       </div>
+
+      <AnimatePresence initial={false}>
+        {editing && (
+          <motion.div
+            key="edit-times"
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+            className="overflow-hidden"
+          >
+            <EditTimes times={times} onSave={saveTimes} onCancel={() => setEditing(false)} />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Prayers */}
       <ul className="mt-3 space-y-2">
@@ -209,7 +256,7 @@ export function DeenCard({ userId, today, times, tomorrowFajr, initial, pastDays
                 <span
                   className={`font-mono text-sm tabular-nums ${isNext ? "text-chiffon" : "text-muted"}`}
                 >
-                  {times ? formatTime(times[p.key]) : "--:--"}
+                  {formatTime(times[p.key])}
                 </span>
               </button>
             </li>
@@ -278,6 +325,66 @@ export function DeenCard({ userId, today, times, tomorrowFajr, initial, pastDays
   );
 }
 
+// Panel with one time picker per prayer. Saves to `settings`, so every
+// device uses the same times.
+function EditTimes({
+  times,
+  onSave,
+  onCancel,
+}: {
+  times: PrayerTimes;
+  onSave: (times: PrayerTimes) => void;
+  onCancel: () => void;
+}) {
+  const [draft, setDraft] = useState<PrayerTimes>(times);
+  const valid = PRAYERS.every((p) => /^\d{2}:\d{2}$/.test(draft[p.key]));
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (valid) onSave(draft);
+      }}
+      className="mt-3 rounded-xl border border-line bg-base/60 p-4"
+    >
+      <p className="text-xs text-muted">Set the namaz times. They stay until you change them again.</p>
+      <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+        {PRAYERS.map((p) => (
+          <label key={p.key} className="block">
+            <span className="mb-1.5 block text-[11px] font-medium uppercase tracking-wider text-muted">
+              {p.name}
+            </span>
+            <input
+              type="time"
+              required
+              value={draft[p.key]}
+              onChange={(e) => setDraft((d) => ({ ...d, [p.key]: e.target.value.slice(0, 5) }))}
+              className="h-11 w-full rounded-lg border border-line bg-base px-3 font-mono text-sm text-ink outline-none transition [color-scheme:dark] focus:border-accent focus:ring-4 focus:ring-accent/15"
+            />
+          </label>
+        ))}
+      </div>
+      <div className="mt-4 flex justify-end gap-2">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="h-10 rounded-xl px-4 text-sm text-muted transition-colors hover:text-ink"
+        >
+          Cancel
+        </button>
+        <motion.button
+          type="submit"
+          whileTap={{ scale: 0.96 }}
+          disabled={!valid}
+          className="h-10 rounded-xl bg-accent px-5 text-sm font-semibold text-chiffon transition-colors hover:bg-accent-soft disabled:opacity-40"
+        >
+          Save times
+        </motion.button>
+      </div>
+    </form>
+  );
+}
+
 function Dot({ prayers, isToday }: { prayers: number; isToday: boolean }) {
   const full = prayers === 5;
   return (
@@ -305,19 +412,17 @@ function Dot({ prayers, isToday }: { prayers: number; isToday: boolean }) {
 function nextPrayer(
   now: number | null,
   today: string,
-  times: PrayerTimes | null,
-  tomorrowFajr: string | null,
+  times: PrayerTimes,
 ) {
-  if (now === null || !times) return null;
+  if (now === null) return null;
   for (const p of PRAYERS) {
     const at = prayerInstant(today, times[p.key]);
     if (at > now) return { key: p.key, name: p.name, at, tomorrow: false };
   }
-  if (!tomorrowFajr) return null;
   return {
     key: "fajr" as PrayerKey,
     name: "Fajr",
-    at: prayerInstant(addDays(today, 1), tomorrowFajr),
+    at: prayerInstant(addDays(today, 1), times.fajr),
     tomorrow: true,
   };
 }
