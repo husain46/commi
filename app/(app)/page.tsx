@@ -1,8 +1,9 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { DeenSection, DeenSkeleton } from "@/components/deen/deen-section";
+import { WorkSection, WorkSkeleton } from "@/components/work/work-section";
 import { Stagger, StaggerItem } from "@/components/motion";
-import { EmptyCard, PageHeader } from "@/components/page-header";
+import { PageHeader } from "@/components/page-header";
 import { todayLabel } from "@/lib/date";
 
 // Rendered per request so the date is always today's (Asia/Kolkata).
@@ -29,7 +30,9 @@ export default function TodayPage() {
           </Suspense>
         </StaggerItem>
         <StaggerItem>
-          <EmptyCard title="Work" note="Targets, follow-ups and tasks — coming in step 3." />
+          <Suspense fallback={<WorkSkeleton />}>
+            <WorkSection />
+          </Suspense>
         </StaggerItem>
       </Stagger>
     </>

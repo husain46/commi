@@ -33,3 +33,12 @@ export function weekdayShort(iso: string) {
     new Date(Date.UTC(y, m - 1, d)),
   );
 }
+
+// Whole days from `from` to `to` (both YYYY-MM-DD). Negative if `to` is earlier.
+export function daysBetween(from: string, to: string) {
+  const utc = (iso: string) => {
+    const [y, m, d] = iso.split("-").map(Number);
+    return Date.UTC(y, m - 1, d);
+  };
+  return Math.round((utc(to) - utc(from)) / 86_400_000);
+}
