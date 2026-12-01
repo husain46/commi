@@ -1,0 +1,179 @@
+"use client";
+
+import { motion } from "framer-motion";
+import { daysBetween } from "@/lib/date";
+import {
+  STATUSES,
+  mailLink,
+  quoteSummary,
+  telLink,
+  whatsappLink,
+  type Lead,
+  type LeadStatus,
+} from "@/lib/leads";
+import { CalendarIcon, MailIcon, PhoneIcon, WhatsAppIcon } from "./lead-icons";
+
+type Props = {
+  lead: Lead;
+  today: string;
+  onOpen: () => void;
+  onMove: (status: LeadStatus) => void;
+  // Desktop drag + drop (native HTML drag, no library).
+  draggable?: boolean;
+  dragging?: boolean;
+  onDragStart?: () => void;
+  onDragEnd?: () => void;
+  showMove?: boolean;
+  // Board and mobile list each get their own prefix so the two never share a layoutId.
+  view: "board" | "list";
+};
+
+export function LeadCard({
+  lead,
+  today,
+  onOpen,
+  onMove,
+  draggable,
+  dragging,
+  onDragStart,
+  onDragEnd,
+  showMove,
+  view,
+}: Props) {
+  const place = [lead.doctor_name, lead.city].filter(Boolean).join(" · ");
+  const followUp = lead.status === "won" || lead.status === "lost" ? null : lead.next_follow_up;
+  const quote = quoteSummary(lead);
+
+  return (
+    <motion.div
+      layout
+      layoutId={`${view}-${lead.id}`}
+      initial={{ opacity: 0, scale: 0.96 }}
+      animate={{ opacity: dragging ? 0.4 : 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.96, transition: { duration: 0.15 } }}
+      transition={{ type: "spring", stiffness: 420, damping: 36 }}
+    >
+      <div
+        draggable={draggable}
+        onDragStart={(e) => {
+          e.dataTransfer.setData("text/plain", lead.id);
+          e.dataTransfer.effectAllowed = "move";
+          onDragStart?.();
+        }}
+        onDragEnd={onDragEnd}
+        className={`group rounded-xl border border-line bg-base/50 transition-colors hover:border-[#2e2e33] hover:bg-card-hover ${
+          draggable ? "cursor-grab active:cursor-grabbing" : ""
+        }`}
+      >
+        <button type="button" onClick={onOpen} className="block w-full px-3.5 pb-2 pt-3 text-left">
+          <span className="flex items-start justify-between gap-2">
+            <span className="line-clamp-2 text-[15px] font-medium leading-snug text-ink lg:text-sm">
+              {lead.clinic_name}
+            </span>
+            <span className="mt-0.5 shrink-0 rounded-md border border-line px-1.5 py-px text-[10px] font-semibold tracking-wider text-muted">
+              {lead.country}
+            </span>
+          </span>
+          {place && <span className="mt-1 block truncate text-xs text-muted">{place}</span>}
+          {(followUp || quote) && (
+            <span className="mt-2.5 flex flex-wrap gap-1.5">
+              {followUp && <FollowUpChip date={followUp} today={today} />}
+              {quote && (
+                <span className="inline-flex items-center rounded-full bg-chiffon/[0.07] px-2 py-0.5 text-[11px] font-medium tabular-nums text-chiffon/90">
+                  {quote}
+                </span>
+              )}
+            </span>
+          )}
+        </button>
+
+        <div className="flex items-center gap-1 px-2 pb-2">
+          {lead.phone && (
+            <QuickLink href={whatsappLink(lead.phone, lead.country)} label={`WhatsApp ${lead.clinic_name}`} external>
+              <WhatsAppIcon />
+            </QuickLink>
+          )}
+          {lead.phone && (
+            <QuickLink href={telLink(lead.phone, lead.country)} label={`Call ${lead.clinic_name}`}>
+              <PhoneIcon />
+            </QuickLink>
+          )}
+          {lead.email && (
+            <QuickLink href={mailLink(lead.email)} label={`Email ${lead.clinic_name}`}>
+              <MailIcon />
+            </QuickLink>
+          )}
+          {showMove && (
+            <label className="ml-auto">
+              <span className="sr-only">Move {lead.clinic_name} to</span>
+              <select
+                value={lead.status}
+                onChange={(e) => onMove(e.target.value as LeadStatus)}
+                className="h-10 rounded-lg border border-line bg-card px-2.5 text-xs font-medium text-ink outline-none [color-scheme:dark] focus:border-accent"
+              >
+                {STATUSES.map((s) => (
+                  <option key={s.key} value={s.key}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+      </div>
+    </motion.div>
+  );
+}
+
+function QuickLink({
+  href,
+  label,
+  external,
+  children,
+}: {
+  href: string;
+  label: string;
+  external?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <motion.a
+      href={href}
+      aria-label={label}
+      title={label}
+      whileTap={{ scale: 0.88 }}
+      draggable={false}
+      {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+      className="grid h-10 w-10 place-items-center rounded-lg text-muted transition-colors hover:bg-base hover:text-chiffon lg:h-8 lg:w-8"
+    >
+      {children}
+    </motion.a>
+  );
+}
+
+export function FollowUpChip({ date, today }: { date: string; today: string }) {
+  const diff = daysBetween(date, today); // >0 → overdue
+  const [y, m, d] = date.split("-").map(Number);
+  const label =
+    diff > 0
+      ? `Overdue ${diff}d`
+      : diff === 0
+        ? "Today"
+        : diff === -1
+          ? "Tomorrow"
+          : new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", timeZone: "UTC" }).format(
+              new Date(Date.UTC(y, m - 1, d)),
+            );
+  const tone =
+    diff > 0
+      ? "bg-accent/15 text-accent-soft"
+      : diff === 0
+        ? "bg-chiffon/10 text-chiffon"
+        : "bg-line/70 text-muted";
+  return (
+    <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium ${tone}`}>
+      <CalendarIcon />
+      {label}
+    </span>
+  );
+}

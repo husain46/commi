@@ -58,7 +58,7 @@ Every table has `user_id uuid references auth.users` and Row Level Security so o
 - `deen_log` — `date` (unique per user), `fajr`, `dhuhr`, `asr`, `maghrib`, `isha`, `quran` (booleans), `quran_note` (text)
 - `daily_work` — `date` (unique per user), `whatsapps`, `calls`, `emails` (integers, count done)
 - `tasks` — `title`, `date`, `done`
-- `leads` — `clinic_name`, `doctor_name`, `phone`, `email`, `city`, `country` (`IN` | `US`), `status` (`new` | `talking` | `demo` | `won` | `lost`), `next_follow_up` (date), `notes`, `created_at`
+- `leads` — `clinic_name`, `doctor_name`, `phone`, `email`, `city`, `country` (`IN` | `US`), `status` (`new` | `talking` | `demo` | `won` | `lost`), `next_follow_up` (date), `notes`, `created_at`, `demo_url`, quote (`quote_amount`, `quote_currency` `INR` | `USD`, `care_plan_monthly`, `quote_details`), billing for invoices later (`billing_name`, `billing_address`, `tax_id` = GSTIN / EIN)
 - `payments` — `client_name`, `lead_id` (nullable), `amount`, `currency` (`INR` | `USD`), `type` (`website` | `care_plan`), `status` (`pending` | `paid`), `due_date`, `paid_date`
 - `settings` — one row per user: `monthly_goal_inr` (default 60000), `usd_to_inr` (default 85), `target_whatsapps` (20), `target_calls` (10), `target_emails` (20), `fajr_time` `dhuhr_time` `asr_time` `maghrib_time` `isha_time` (text `HH:MM`)
 

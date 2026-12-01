@@ -70,6 +70,17 @@ create table if not exists public.leads (
 create index if not exists leads_user_status_idx   on public.leads (user_id, status);
 create index if not exists leads_user_followup_idx on public.leads (user_id, next_follow_up);
 
+-- Demo link, quote and billing details (added after step 4) — everything
+-- an invoice will need later. Safe to run on an existing leads table.
+alter table public.leads add column if not exists demo_url          text;
+alter table public.leads add column if not exists quote_amount      numeric(12, 2) check (quote_amount >= 0);
+alter table public.leads add column if not exists quote_currency    text not null default 'INR' check (quote_currency in ('INR', 'USD'));
+alter table public.leads add column if not exists care_plan_monthly numeric(12, 2) check (care_plan_monthly >= 0);
+alter table public.leads add column if not exists quote_details     text;
+alter table public.leads add column if not exists billing_name      text;
+alter table public.leads add column if not exists billing_address   text;
+alter table public.leads add column if not exists tax_id            text;
+
 -- ---------------------------------------------------------------------
 -- payments — website + care plan income
 -- ---------------------------------------------------------------------
