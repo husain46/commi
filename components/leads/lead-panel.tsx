@@ -214,7 +214,7 @@ export function LeadPanel({ lead, defaultStatus, today, onClose, onSave, onDelet
                   />
                 </Field>
               </div>
-              <div className="grid gap-4 sm:grid-cols-2 sm:gap-3">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-3">
                 <Field label="Phone">
                   <input
                     type="tel"

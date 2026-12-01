@@ -63,7 +63,7 @@ export function MoneySkeleton() {
           </div>
         ))}
       </div>
-      <div className="mt-5 grid gap-5 lg:grid-cols-5">
+      <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-5">
         <div className="h-72 rounded-2xl border border-line bg-card lg:col-span-2" />
         <div className="h-72 rounded-2xl border border-line bg-card lg:col-span-3" />
       </div>

@@ -23,7 +23,7 @@ export default function TodayPage() {
         }
         title="Today"
       />
-      <Stagger className="grid gap-5 items-start md:grid-cols-2">
+      <Stagger className="grid grid-cols-1 items-start gap-5 md:grid-cols-2">
         <StaggerItem>
           <Suspense fallback={<DeenSkeleton />}>
             <DeenSection />

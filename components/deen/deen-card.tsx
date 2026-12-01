@@ -169,8 +169,9 @@ export function DeenCard({ userId, today, initialTimes, initial, pastDays, loadE
         <div className="flex h-11 min-w-0 flex-1 items-center justify-between rounded-xl border border-line bg-base/60 px-4 text-sm">
           {next ? (
             <>
-              <span className="truncate text-muted">
-                Next ·{" "}
+              <span className="min-w-0 truncate text-muted">
+                {/* on the narrowest phones keep the prayer name, drop the "Next ·" */}
+                <span className="hidden min-[400px]:inline">Next · </span>
                 <span className="font-medium text-ink">
                   {next.name}
                   {next.tomorrow && " (tomorrow)"}

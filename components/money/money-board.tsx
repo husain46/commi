@@ -228,7 +228,7 @@ export function MoneyBoard({ userId, today, initialPayments, initialSettings, le
           </StaggerItem>
         </div>
 
-        <div className="mt-5 grid items-start gap-5 lg:grid-cols-5">
+        <div className="mt-5 grid grid-cols-1 items-start gap-5 lg:grid-cols-5">
           {/* ---------- Chart ---------- */}
           <StaggerItem className="lg:col-span-2">
             <IncomeChart months={stats.months} goal={goal} currentKey={thisMonth} />

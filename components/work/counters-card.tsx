@@ -71,8 +71,8 @@ export function CountersCard({ userId, today, targets, initial }: Props) {
               <div className="flex items-center gap-3">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-[15px] font-medium text-ink">{label}</span>
-                    <span className="text-sm tabular-nums text-muted">
+                    <span className="min-w-0 truncate text-[15px] font-medium text-ink">{label}</span>
+                    <span className="shrink-0 whitespace-nowrap text-sm tabular-nums text-muted">
                       <AnimatePresence mode="popLayout" initial={false}>
                         <motion.span
                           key={value}

@@ -35,7 +35,7 @@ export function LeadsSkeleton() {
         <div className="h-11 w-full rounded-xl bg-line/60 sm:w-28" />
       </div>
       <div className="mt-5 h-11 rounded-xl bg-line/40 lg:hidden" />
-      <div className="mt-5 grid gap-3 lg:grid-cols-5">
+      <div className="mt-5 grid grid-cols-1 gap-3 lg:grid-cols-5">
         {Array.from({ length: 5 }).map((_, i) => (
           <div key={i} className={`rounded-2xl border border-line bg-card p-3 ${i > 0 ? "hidden lg:block" : ""}`}>
             <div className="h-4 w-16 rounded-full bg-line/80" />
