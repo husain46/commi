@@ -1,11 +1,29 @@
-import { TasksCard } from "@/components/work/tasks-card";
+import { DayScoreCard } from "@/components/schedule/day-score-card";
+import { NowCard } from "@/components/schedule/now-card";
 import { ActionBoard } from "./action-board";
 import { loadHome } from "./load-home";
 
-// ---------- 1. Now card (today's tasks until Step D's time blocks) ----------
+// ---------- 1. Now card: current time block, what's next, today's tasks + carry over ----------
 export async function NowSection() {
-  const { userId, today, tasks, tasksError } = await loadHome();
-  return <TasksCard now userId={userId} today={today} initial={tasks} loadError={tasksError} />;
+  const { userId, today, day } = await loadHome();
+  return (
+    <NowCard
+      userId={userId}
+      today={today}
+      times={day.times}
+      blocks={day.blocks}
+      tasks={day.tasks}
+      carry={day.carry}
+      tasksError={day.tasksError}
+      tasksUpgraded={day.tasksUpgraded}
+    />
+  );
+}
+
+// ---------- Day Score (yesterday + last 7 days) ----------
+export async function DayScoreSection() {
+  const { day } = await loadHome();
+  return <DayScoreCard scores={day.scores} streak={day.streak} />;
 }
 
 // ---------- 3 + 4. Today's targets + Today's Moves ----------

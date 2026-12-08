@@ -2,6 +2,7 @@ import { connection } from "next/server";
 import { cache } from "react";
 import type { ActivityType } from "@/lib/activity";
 import { todayISO } from "@/lib/date";
+import { loadDay } from "@/lib/day-server";
 import { loadRates } from "@/lib/fx";
 import { loadMonthGoal } from "@/lib/goals";
 import { MESSAGE_TYPES, OUTREACH_TYPES, isDue, startOfDayISO } from "@/lib/home";
@@ -21,13 +22,13 @@ export const loadHome = cache(async () => {
   const claims = await supabase.auth.getClaims();
   const userId = claims.data?.claims.sub ?? "";
 
-  const [settings, work, tasks, leads, payments, todayActs, templates, fx, monthGoal] = await Promise.all([
+  const [settings, work, day, leads, payments, todayActs, templates, fx, monthGoal] = await Promise.all([
     supabase
       .from("settings")
       .select("monthly_goal_inr, target_whatsapps, target_calls, target_emails")
       .maybeSingle(),
     supabase.from("daily_work").select("whatsapps, calls, emails").eq("date", today).maybeSingle(),
-    supabase.from("tasks").select("id, title, done, created_at").eq("date", today).order("created_at", { ascending: true }),
+    loadDay(supabase, userId, today),
     supabase.from("leads").select(LEAD_COLUMNS).order("created_at", { ascending: false }),
     supabase.from("payments").select(PAYMENT_COLUMNS),
     supabase.from("activities").select("lead_id, type").gte("created_at", dayStart),
@@ -79,8 +80,7 @@ export const loadHome = cache(async () => {
       cleared,
     },
     extras,
-    tasks: (tasks.data ?? []) as { id: string; title: string; done: boolean; created_at: string }[],
-    tasksError: Boolean(tasks.error),
+    day,
     leads: allLeads,
     leadsError: Boolean(leads.error),
     moves: allLeads.filter((l) => isDue(l, today)),

@@ -33,6 +33,16 @@ export function LeadsIcon({ className }: IconProps) {
   );
 }
 
+export function ScheduleIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <rect x="3" y="4.5" width="18" height="16" rx="2.5" />
+      <path d="M3 9.5h18M8 2.5v4M16 2.5v4" />
+      <path d="M7.5 13.5h4M7.5 17h7" />
+    </svg>
+  );
+}
+
 export function MoneyIcon({ className }: IconProps) {
   return (
     <svg {...base} className={className}>

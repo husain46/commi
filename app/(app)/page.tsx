@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { DeenSection, DeenSkeleton } from "@/components/deen/deen-section";
-import { ActionSection, ActionSkeleton, NowSection } from "@/components/home/action-side";
+import { ActionSection, ActionSkeleton, DayScoreSection, NowSection } from "@/components/home/action-side";
 import {
   CardSkeleton,
   GoalSection,
@@ -57,6 +57,11 @@ export default function CommandCenterPage() {
           <StaggerItem>
             <Suspense fallback={<ActionSkeleton />}>
               <ActionSection />
+            </Suspense>
+          </StaggerItem>
+          <StaggerItem>
+            <Suspense fallback={<CardSkeleton rows={3} />}>
+              <DayScoreSection />
             </Suspense>
           </StaggerItem>
         </Stagger>

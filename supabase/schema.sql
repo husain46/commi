@@ -231,13 +231,46 @@ create table if not exists public.monthly_goals (
 );
 
 -- =====================================================================
+-- Step D — schedule, tasks time + priority, Day Score (supabase/migrations/005_schedule.sql)
+-- =====================================================================
+alter table public.tasks add column if not exists time     text check (time ~ '^[0-9]{2}:[0-9]{2}$');
+alter table public.tasks add column if not exists priority text not null default 'normal'
+  check (priority in ('high', 'normal', 'low'));
+
+-- start_time / end_time: "HH:MM" or a prayer key (moves with the prayer times).
+create table if not exists public.time_blocks (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  title       text not null,
+  start_time  text not null check (start_time ~ '^([0-9]{2}:[0-9]{2}|fajr|dhuhr|asr|maghrib|isha)$'),
+  end_time    text not null check (end_time ~ '^([0-9]{2}:[0-9]{2}|fajr|dhuhr|asr|maghrib|isha)$'),
+  category    text not null default 'other'
+              check (category in ('deen', 'leads', 'build', 'follow_ups', 'calls', 'other')),
+  created_at  timestamptz not null default now()
+);
+create index if not exists time_blocks_user_idx on public.time_blocks (user_id);
+
+create table if not exists public.day_scores (
+  id              uuid primary key default gen_random_uuid(),
+  user_id         uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  date            date not null,
+  score           integer not null check (score between 0 and 100),
+  prayers_pts     integer not null default 0,
+  targets_pts     integer not null default 0,
+  tasks_pts       integer not null default 0,
+  follow_ups_pts  integer not null default 0,
+  created_at      timestamptz not null default now(),
+  unique (user_id, date)
+);
+
+-- =====================================================================
 -- Row Level Security: only the owner can read/write their own rows
 -- =====================================================================
 do $$
 declare
   t text;
 begin
-  foreach t in array array['deen_log', 'daily_work', 'tasks', 'leads', 'payments', 'settings', 'activities', 'message_templates', 'fx_rates', 'monthly_goals']
+  foreach t in array array['deen_log', 'daily_work', 'tasks', 'leads', 'payments', 'settings', 'activities', 'message_templates', 'fx_rates', 'monthly_goals', 'time_blocks', 'day_scores']
   loop
     execute format('alter table public.%I enable row level security', t);
     execute format('drop policy if exists "owner_all" on public.%I', t);

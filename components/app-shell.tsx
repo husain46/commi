@@ -5,11 +5,12 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Logo } from "./logo";
 import { LogoutButton } from "./logout-button";
-import { LeadsIcon, MoneyIcon, TodayIcon } from "./nav-icons";
+import { LeadsIcon, MoneyIcon, ScheduleIcon, TodayIcon } from "./nav-icons";
 
 const NAV = [
   { href: "/", label: "Home", Icon: TodayIcon },
   { href: "/leads", label: "Leads", Icon: LeadsIcon },
+  { href: "/schedule", label: "Schedule", Icon: ScheduleIcon },
   { href: "/money", label: "Money", Icon: MoneyIcon },
 ] as const;
 
