@@ -1,6 +1,7 @@
 // Shared Money types + helpers (safe to import from server and client).
 
-export type Currency = "INR" | "USD";
+export type Currency = "INR" | "USD" | "CAD";
+export const CURRENCIES = ["INR", "USD", "CAD"] as const;
 export type PaymentType = "website" | "care_plan";
 export type PaymentStatus = "pending" | "paid";
 
@@ -25,6 +26,7 @@ export const PAYMENT_COLUMNS =
 export type Settings = {
   monthly_goal_inr: number;
   usd_to_inr: number;
+  cad_to_inr: number;
   target_whatsapps: number;
   target_calls: number;
   target_emails: number;
@@ -33,6 +35,7 @@ export type Settings = {
 export const DEFAULT_SETTINGS: Settings = {
   monthly_goal_inr: 60000,
   usd_to_inr: 85,
+  cad_to_inr: 61,
   target_whatsapps: 20,
   target_calls: 10,
   target_emails: 20,
@@ -40,7 +43,10 @@ export const DEFAULT_SETTINGS: Settings = {
 
 export const TYPE_LABEL: Record<PaymentType, string> = { website: "Website", care_plan: "Care plan" };
 
-// 25000 → "₹25,000"   1500 → "$1,500"
+// What to show before a typed amount.
+export const CURRENCY_SYMBOL: Record<Currency, string> = { INR: "₹", USD: "$", CAD: "CA$" };
+
+// 25000 → "₹25,000"   1500 → "$1,500"   1500 CAD → "CA$1,500"
 export function formatMoney(amount: number, currency: Currency) {
   return new Intl.NumberFormat(currency === "INR" ? "en-IN" : "en-US", {
     style: "currency",
@@ -59,8 +65,12 @@ export function formatCompactINR(amount: number) {
   );
 }
 
-export function toINR(amount: number, currency: Currency, usdToInr: number) {
-  return currency === "USD" ? Number(amount) * usdToInr : Number(amount);
+export type Rates = Pick<Settings, "usd_to_inr" | "cad_to_inr">;
+
+export function toINR(amount: number, currency: Currency, rates: Rates) {
+  if (currency === "USD") return Number(amount) * rates.usd_to_inr;
+  if (currency === "CAD") return Number(amount) * rates.cad_to_inr;
+  return Number(amount);
 }
 
 // "2026-12-02" → "2026-12"

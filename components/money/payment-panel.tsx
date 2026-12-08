@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Field, MoneyInput, Section, Segmented, inputClass, parseMoney } from "@/components/ui/form";
 import { PanelFooter, PanelHeader, SlideOver } from "@/components/ui/slide-over";
 import { quoteSummary } from "@/lib/leads";
-import type { Currency, Payment, PaymentInput, PaymentStatus, PaymentType } from "@/lib/money";
+import { CURRENCIES, CURRENCY_SYMBOL, type Currency, type Payment, type PaymentInput, type PaymentStatus, type PaymentType } from "@/lib/money";
 import type { LeadOption } from "./money-board";
 
 type Props = {
@@ -125,7 +125,7 @@ export function PaymentPanel({ payment, defaultStatus, leads, today, onClose, on
     if (err) setError(err);
   }
 
-  const symbol = draft.currency === "INR" ? "₹" : "$";
+  const symbol = CURRENCY_SYMBOL[draft.currency];
   const leadQuote = lead ? quoteSummary(lead) : null;
 
   return (
@@ -184,7 +184,7 @@ export function PaymentPanel({ payment, defaultStatus, leads, today, onClose, on
               <Field label="Currency" group>
                 <Segmented
                   id="payment-currency"
-                  options={["INR", "USD"] as const}
+                  options={CURRENCIES}
                   value={draft.currency}
                   onChange={(c) => set("currency", c)}
                 />

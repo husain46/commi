@@ -10,7 +10,10 @@ import {
 } from "@/lib/activity";
 import { daysBetween } from "@/lib/date";
 import {
+  NO_REPLY_REASON,
   STATUSES,
+  countryInfo,
+  leadValue,
   mailLink,
   quoteSummary,
   telLink,
@@ -18,6 +21,8 @@ import {
   type Lead,
   type LeadStatus,
 } from "@/lib/leads";
+import { formatMoney } from "@/lib/money";
+import { pickTemplate, templateLink, type Template } from "@/lib/templates";
 import { LeadBadgeChip } from "./lead-badge";
 import { CalendarIcon, LogIcon, MailIcon, PhoneIcon, WhatsAppIcon } from "./lead-icons";
 
@@ -25,8 +30,9 @@ type Props = {
   lead: Lead;
   today: string;
   onOpen: () => void;
-  onMove: (status: LeadStatus) => void;
-  onContact: (type: ActivityType) => void; // WhatsApp / Call / Email tapped → auto-log
+  templates: Template[]; // WhatsApp / Email buttons fill in the right template
+  onMove: (status: LeadStatus, extra?: Partial<Lead>) => void;
+  onContact: (type: ActivityType, note?: string) => void; // WhatsApp / Call / Email tapped → auto-log
   onLog: () => void; // open the panel's log box
   // Desktop drag + drop (native HTML drag, no library).
   draggable?: boolean;
@@ -41,6 +47,7 @@ type Props = {
 export function LeadCard({
   lead,
   today,
+  templates,
   onOpen,
   onMove,
   onContact,
@@ -52,12 +59,26 @@ export function LeadCard({
   showMove,
   view,
 }: Props) {
-  const place = [lead.doctor_name, lead.city].filter(Boolean).join(" · ");
+  const place = [lead.doctor_name, lead.niche, lead.city].filter(Boolean).join(" · ");
   const followUp = lead.status === "won" || lead.status === "lost" ? null : lead.next_follow_up;
-  const quote = quoteSummary(lead);
+  const value = leadValue(lead);
+  // Proposal price if there is one, else "~₹25,000" (estimate).
+  const quote = quoteSummary(lead) ?? (value ? `~${formatMoney(value.amount, value.currency)}` : null);
+  const flag = countryInfo(lead.country);
+  // WhatsApp / Email open with the next template already typed (if one is saved).
+  const waLink = lead.phone ? templateFor("whatsapp") : null;
+  const mailTpl = lead.email ? templateFor("email") : null;
+  function templateFor(channel: "whatsapp" | "email") {
+    const t = pickTemplate(templates, lead, channel);
+    const link = t ? templateLink(t, lead) : null;
+    return t && link ? { ...link, name: t.name } : null;
+  }
   const badge = leadBadge(lead, today);
   const overdueDays = followUp ? daysBetween(followUp, today) : 0;
-  const contact = [lastContactLabel(lead), followUpCountLabel(lead)].filter(Boolean).join(" · ");
+  const contact =
+    lead.status === "lost" && lead.lost_reason
+      ? `Lost · ${lead.lost_reason}`
+      : [lastContactLabel(lead), followUpCountLabel(lead)].filter(Boolean).join(" · ");
   const hot = lead.temperature === "hot" && lead.status !== "won" && lead.status !== "lost";
 
   return (
@@ -86,8 +107,8 @@ export function LeadCard({
             <span className="line-clamp-2 text-[15px] font-medium leading-snug text-ink lg:text-sm">
               {lead.clinic_name}
             </span>
-            <span className="mt-0.5 shrink-0 rounded-md border border-line px-1.5 py-px text-[10px] font-semibold tracking-wider text-muted">
-              {lead.country}
+            <span className="mt-0.5 shrink-0 text-sm leading-none" title={flag.label} aria-label={flag.label}>
+              {flag.flag}
             </span>
           </span>
           {place && <span className="mt-1 block truncate text-xs text-muted">{place}</span>}
@@ -117,7 +138,7 @@ export function LeadCard({
             <motion.button
               type="button"
               whileTap={{ scale: 0.97 }}
-              onClick={() => onMove("lost")}
+              onClick={() => onMove("lost", { lost_reason: NO_REPLY_REASON })}
               className="flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-dashed border-line px-3 text-left text-xs text-muted transition-colors hover:border-accent/50 hover:text-ink"
             >
               <span className="truncate">Cold · no reply after 3</span>
@@ -129,10 +150,11 @@ export function LeadCard({
         <div className="flex items-center gap-1 px-2 pb-2">
           {lead.phone && (
             <QuickLink
-              href={whatsappLink(lead.phone, lead.country)}
-              label={`WhatsApp ${lead.clinic_name}`}
-              onClick={() => onContact("whatsapp")}
+              href={waLink?.href ?? whatsappLink(lead.phone, lead.country)}
+              label={waLink ? `WhatsApp ${lead.clinic_name}: ${waLink.name}` : `WhatsApp ${lead.clinic_name}`}
+              onClick={() => onContact("whatsapp", waLink?.note)}
               external
+              filled={Boolean(waLink)}
             >
               <WhatsAppIcon />
             </QuickLink>
@@ -148,9 +170,10 @@ export function LeadCard({
           )}
           {lead.email && (
             <QuickLink
-              href={mailLink(lead.email)}
-              label={`Email ${lead.clinic_name}`}
-              onClick={() => onContact("email")}
+              href={mailTpl?.href ?? mailLink(lead.email)}
+              label={mailTpl ? `Email ${lead.clinic_name}: ${mailTpl.name}` : `Email ${lead.clinic_name}`}
+              onClick={() => onContact("email", mailTpl?.note)}
+              filled={Boolean(mailTpl)}
             >
               <MailIcon />
             </QuickLink>
@@ -175,7 +198,7 @@ export function LeadCard({
               >
                 {STATUSES.map((s) => (
                   <option key={s.key} value={s.key}>
-                    {s.label}
+                    {s.short}
                   </option>
                 ))}
               </select>
@@ -192,12 +215,14 @@ function QuickLink({
   label,
   external,
   onClick,
+  filled,
   children,
 }: {
   href: string;
   label: string;
   external?: boolean;
   onClick?: () => void;
+  filled?: boolean; // a template is ready → small dot
   children: React.ReactNode;
 }) {
   return (
@@ -209,9 +234,10 @@ function QuickLink({
       whileTap={{ scale: 0.88 }}
       draggable={false}
       {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-      className="grid h-10 w-10 place-items-center rounded-lg text-muted transition-colors hover:bg-base hover:text-chiffon lg:h-8 lg:w-8"
+      className="relative grid h-10 w-10 place-items-center rounded-lg text-muted transition-colors hover:bg-base hover:text-chiffon lg:h-8 lg:w-8"
     >
       {children}
+      {filled && <span aria-hidden className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-accent-soft lg:right-1 lg:top-1" />}
     </motion.a>
   );
 }

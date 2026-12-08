@@ -1,12 +1,17 @@
 "use client";
 
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
 import { Field, MoneyInput, Section, Segmented, areaClass, inputClass, parseMoney } from "@/components/ui/form";
+import { CURRENCIES, CURRENCY_SYMBOL, formatMoney } from "@/lib/money";
+import type { Template } from "@/lib/templates";
 import { PanelFooter, PanelHeader, SlideOver } from "@/components/ui/slide-over";
 import { addDays } from "@/lib/date";
 import {
+  COUNTRIES,
+  LOST_REASONS,
   STATUSES,
+  countryInfo,
   mailLink,
   normalizeUrl,
   quoteSummary,
@@ -20,6 +25,7 @@ import {
 } from "@/lib/leads";
 import { LinkIcon, MailIcon, PhoneIcon, WhatsAppIcon } from "./lead-icons";
 import { LeadFollowUp, type LogFn } from "./lead-timeline";
+import { TemplateSender } from "./template-sender";
 import type { Activity, ActivityType } from "@/lib/activity";
 
 type Props = {
@@ -29,9 +35,14 @@ type Props = {
   onClose: () => void;
   onSave: (input: LeadInput) => Promise<string | null>; // returns an error message or null
   onDelete: () => Promise<string | null>;
-  logOpen: boolean; // opened from a card's Log button
+  focus?: "log" | "proposal"; // opened from a card's Log button / moved to Proposal without a price
   onLog: LogFn;
-  onMove: (status: LeadStatus) => void;
+  onSendTemplate: LogFn;
+  onMove: (status: LeadStatus, extra?: Partial<Lead>) => void;
+  templates: Template[];
+  onManageTemplates: () => void;
+  niches: string[]; // suggestions (past niches first)
+  sources: string[];
 };
 
 type Draft = Record<keyof LeadInput, string>;
@@ -48,35 +59,94 @@ function toDraft(lead: Lead | null, status: LeadStatus): Draft {
     email: lead?.email ?? "",
     city: lead?.city ?? "",
     country: lead?.country ?? "IN",
+    niche: lead?.niche ?? "",
+    source: lead?.source ?? "",
     status: lead?.status ?? status,
     next_follow_up: lead?.next_follow_up ?? "",
     notes: lead?.notes ?? "",
     demo_url: lead?.demo_url ?? "",
     quote_amount: money(lead?.quote_amount ?? null),
     quote_currency: lead?.quote_currency ?? "INR",
+    quote_sent_at: lead?.quote_sent_at ?? "",
     care_plan_monthly: money(lead?.care_plan_monthly ?? null),
     quote_details: lead?.quote_details ?? "",
     billing_name: lead?.billing_name ?? "",
     billing_address: lead?.billing_address ?? "",
     tax_id: lead?.tax_id ?? "",
+    lost_reason: lead?.lost_reason ?? "",
+    deal_value: money(lead?.deal_value ?? null),
+    currency: lead?.quote_currency ?? "INR", // saved equal to quote_currency
   };
 }
 
-// Slide-over panel to add or edit a lead: contact, pipeline, quote and billing.
-export function LeadPanel({ lead, defaultStatus, today, onClose, onSave, onDelete, logOpen, onLog, onMove }: Props) {
+const TAX_LABEL: Record<Country, { label: string; placeholder: string }> = {
+  IN: { label: "GSTIN", placeholder: "27ABCDE1234F1Z5 (optional)" },
+  US: { label: "Tax ID / EIN", placeholder: "12-3456789 (optional)" },
+  CA: { label: "GST/HST or BN", placeholder: "123456789 RT0001 (optional)" },
+};
+
+// Slide-over panel to add or edit a lead: contact, pipeline, proposal and billing.
+export function LeadPanel({
+  lead,
+  defaultStatus,
+  today,
+  onClose,
+  onSave,
+  onDelete,
+  focus,
+  onLog,
+  onSendTemplate,
+  onMove,
+  templates,
+  onManageTemplates,
+  niches,
+  sources,
+}: Props) {
   const [draft, setDraft] = useState<Draft>(() => toDraft(lead, defaultStatus));
   const [lastLogged, setLastLogged] = useState<Activity | null>(null);
+  const proposalRef = useRef<HTMLDivElement>(null);
+  const priceRef = useRef<HTMLDivElement>(null);
 
   // Logging sets the next follow-up (and can move the stage) — keep the form in step
   // so Save doesn't put the old values back.
-  const [synced, setSynced] = useState({ f: lead?.next_follow_up ?? null, s: lead?.status });
-  if (lead && (lead.next_follow_up !== synced.f || lead.status !== synced.s)) {
-    setSynced({ f: lead.next_follow_up, s: lead.status });
-    setDraft((d) => ({ ...d, next_follow_up: lead.next_follow_up ?? "", status: lead.status }));
+  const tracked = (l: Lead | null) => ({
+    f: l?.next_follow_up ?? null,
+    s: l?.status,
+    q: l?.quote_sent_at ?? null,
+    r: l?.lost_reason ?? null,
+  });
+  const [synced, setSynced] = useState(() => tracked(lead));
+  if (lead) {
+    const now = tracked(lead);
+    if (now.f !== synced.f || now.s !== synced.s || now.q !== synced.q || now.r !== synced.r) {
+      setSynced(now);
+      setDraft((d) => ({
+        ...d,
+        next_follow_up: lead.next_follow_up ?? "",
+        status: lead.status,
+        quote_sent_at: lead.quote_sent_at ?? "",
+        lost_reason: lead.lost_reason ?? "",
+      }));
+    }
   }
+
+  // Moved to Proposal without a price → jump to the price box.
+  useEffect(() => {
+    if (focus !== "proposal") return;
+    const t = setTimeout(() => {
+      proposalRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+      priceRef.current?.querySelector("input")?.focus({ preventScroll: true });
+    }, 350);
+    return () => clearTimeout(t);
+  }, [focus]);
 
   async function contact(type: ActivityType) {
     const res = await onLog(type, null);
+    if (res.activity) setLastLogged(res.activity);
+  }
+
+  async function sendTemplate(type: ActivityType, note: string) {
+    const res = await onSendTemplate(type, note);
     if (res.activity) setLastLogged(res.activity);
   }
   const [saving, setSaving] = useState(false);
@@ -92,7 +162,8 @@ export function LeadPanel({ lead, defaultStatus, today, onClose, onSave, onDelet
 
   const quoteAmount = parseMoney(draft.quote_amount);
   const carePlan = parseMoney(draft.care_plan_monthly);
-  const moneyError = Number.isNaN(quoteAmount) || Number.isNaN(carePlan);
+  const dealValue = parseMoney(draft.deal_value);
+  const moneyError = Number.isNaN(quoteAmount) || Number.isNaN(carePlan) || Number.isNaN(dealValue);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -111,17 +182,23 @@ export function LeadPanel({ lead, defaultStatus, today, onClose, onSave, onDelet
       email: clean(draft.email),
       city: clean(draft.city),
       country: draft.country as Country,
+      niche: clean(draft.niche),
+      source: clean(draft.source),
       status: draft.status as LeadStatus,
       next_follow_up: draft.next_follow_up || null,
       notes: clean(draft.notes),
       demo_url: normalizeUrl(draft.demo_url) || null,
       quote_amount: quoteAmount,
       quote_currency: draft.quote_currency as Currency,
+      quote_sent_at: draft.quote_sent_at || null,
       care_plan_monthly: carePlan,
       quote_details: clean(draft.quote_details),
       billing_name: clean(draft.billing_name),
       billing_address: clean(draft.billing_address),
       tax_id: clean(draft.tax_id),
+      lost_reason: draft.status === "lost" ? clean(draft.lost_reason) : null,
+      deal_value: dealValue,
+      currency: draft.quote_currency as Currency,
     });
     setSaving(false);
     if (err) setError(err);
@@ -139,12 +216,21 @@ export function LeadPanel({ lead, defaultStatus, today, onClose, onSave, onDelet
     if (err) setError(err);
   }
 
-  // Switching country also switches the quote currency, until a price is typed.
+  // Switching country also switches the currency, until a price is typed.
   function pickCountry(c: Country) {
     setDraft((d) => ({
       ...d,
       country: c,
-      quote_currency: d.quote_amount || d.care_plan_monthly ? d.quote_currency : c === "US" ? "USD" : "INR",
+      quote_currency: d.quote_amount || d.care_plan_monthly || d.deal_value ? d.quote_currency : countryInfo(c).currency,
+    }));
+  }
+
+  // Picking Proposal sent dates it today (if no date yet).
+  function pickStatus(s: LeadStatus) {
+    setDraft((d) => ({
+      ...d,
+      status: s,
+      quote_sent_at: s === "proposal" && !d.quote_sent_at ? today : d.quote_sent_at,
     }));
   }
 
@@ -156,7 +242,8 @@ export function LeadPanel({ lead, defaultStatus, today, onClose, onSave, onDelet
   ];
   const country = draft.country as Country;
   const currency = draft.quote_currency as Currency;
-  const symbol = currency === "INR" ? "₹" : "$";
+  const symbol = CURRENCY_SYMBOL[currency];
+  const tax = TAX_LABEL[country];
   const summary = moneyError
     ? null
     : quoteSummary({ quote_amount: quoteAmount, care_plan_monthly: carePlan, quote_currency: currency });
@@ -167,7 +254,13 @@ export function LeadPanel({ lead, defaultStatus, today, onClose, onSave, onDelet
         <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
           <PanelHeader
             title={lead ? "Edit lead" : "New lead"}
-            subtitle={summary ? `Quote · ${summary}` : undefined}
+            subtitle={
+              summary
+                ? `Proposal · ${summary}`
+                : dealValue && !moneyError
+                  ? `Deal · ${formatMoney(dealValue, currency)}`
+                  : undefined
+            }
             onClose={onClose}
           />
 
@@ -201,12 +294,17 @@ export function LeadPanel({ lead, defaultStatus, today, onClose, onSave, onDelet
               </div>
             )}
 
+            {/* ---------- One-tap template messages ---------- */}
+            {lead && (
+              <TemplateSender lead={lead} templates={templates} onSend={sendTemplate} onManage={onManageTemplates} />
+            )}
+
             {/* ---------- Follow-up + timeline ---------- */}
             {lead && (
               <LeadFollowUp
                 lead={lead}
                 today={today}
-                logOpen={logOpen}
+                logOpen={focus === "log"}
                 onLog={onLog}
                 onMove={onMove}
                 newActivity={lastLogged}
@@ -235,25 +333,56 @@ export function LeadPanel({ lead, defaultStatus, today, onClose, onSave, onDelet
                   className={inputClass}
                 />
               </Field>
-              <div className="grid grid-cols-[1fr_auto] gap-3">
-                <Field label="City">
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Niche">
                   <input
-                    value={draft.city}
-                    onChange={(e) => set("city")(e.target.value)}
-                    placeholder="Mumbai"
-                    maxLength={80}
+                    list="niche-options"
+                    value={draft.niche}
+                    onChange={(e) => set("niche")(e.target.value)}
+                    placeholder="Dentist"
+                    maxLength={60}
                     className={inputClass}
                   />
                 </Field>
-                <Field label="Country" group>
-                  <Segmented
-                    id="panel-country"
-                    options={["IN", "US"]}
-                    value={country}
-                    onChange={pickCountry}
+                <Field label="Source">
+                  <input
+                    list="source-options"
+                    value={draft.source}
+                    onChange={(e) => set("source")(e.target.value)}
+                    placeholder="Google Maps"
+                    maxLength={60}
+                    className={inputClass}
                   />
                 </Field>
               </div>
+              <datalist id="niche-options">
+                {niches.map((n) => (
+                  <option key={n} value={n} />
+                ))}
+              </datalist>
+              <datalist id="source-options">
+                {sources.map((n) => (
+                  <option key={n} value={n} />
+                ))}
+              </datalist>
+              <Field label="Country" group>
+                <Segmented
+                  id="panel-country"
+                  full
+                  options={COUNTRIES.map((c) => ({ value: c.key, label: `${c.flag} ${c.label}` }))}
+                  value={country}
+                  onChange={pickCountry}
+                />
+              </Field>
+              <Field label="City">
+                <input
+                  value={draft.city}
+                  onChange={(e) => set("city")(e.target.value)}
+                  placeholder={country === "IN" ? "Mumbai" : country === "US" ? "Austin" : "Toronto"}
+                  maxLength={80}
+                  className={inputClass}
+                />
+              </Field>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-3">
                 <Field label="Phone">
                   <input
@@ -283,14 +412,14 @@ export function LeadPanel({ lead, defaultStatus, today, onClose, onSave, onDelet
             {/* ---------- Pipeline ---------- */}
             <Section title="Pipeline">
               <Field label="Status" group>
-                <div className="grid grid-cols-5 gap-1 rounded-xl border border-line bg-base p-1">
+                <div className="grid grid-cols-3 gap-1 rounded-xl border border-line bg-base p-1 sm:grid-cols-6">
                   {STATUSES.map((s) => {
                     const active = draft.status === s.key;
                     return (
                       <button
                         key={s.key}
                         type="button"
-                        onClick={() => set("status")(s.key)}
+                        onClick={() => pickStatus(s.key)}
                         aria-pressed={active}
                         className={`relative h-10 rounded-lg text-[13px] font-medium transition-colors ${
                           active ? "text-chiffon" : "text-muted hover:text-ink"
@@ -303,12 +432,70 @@ export function LeadPanel({ lead, defaultStatus, today, onClose, onSave, onDelet
                             className={`absolute inset-0 rounded-lg ${s.key === "lost" ? "bg-line" : "bg-accent"}`}
                           />
                         )}
-                        <span className="relative">{s.label}</span>
+                        <span className="relative">{s.short}</span>
                       </button>
                     );
                   })}
                 </div>
               </Field>
+
+              <AnimatePresence initial={false}>
+                {draft.status === "lost" && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    exit={{ opacity: 0, height: 0 }}
+                    className="overflow-hidden"
+                  >
+                    <Field label="Why lost?" group>
+                      <div className="mb-2 flex flex-wrap gap-1.5">
+                        {LOST_REASONS.map((r) => (
+                          <button
+                            key={r}
+                            type="button"
+                            onClick={() => set("lost_reason")(r)}
+                            aria-pressed={draft.lost_reason === r}
+                            className={`h-8 rounded-full border px-3 text-xs font-medium transition-colors ${
+                              draft.lost_reason === r
+                                ? "border-accent bg-accent/15 text-chiffon"
+                                : "border-line text-muted hover:text-ink"
+                            }`}
+                          >
+                            {r}
+                          </button>
+                        ))}
+                      </div>
+                      <input
+                        aria-label="Lost reason"
+                        value={draft.lost_reason}
+                        onChange={(e) => set("lost_reason")(e.target.value)}
+                        placeholder="Or type the reason"
+                        maxLength={200}
+                        className={inputClass}
+                      />
+                    </Field>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              <div className="grid grid-cols-[1fr_auto] gap-3">
+                <Field label="Deal value (estimate)">
+                  <MoneyInput
+                    symbol={symbol}
+                    value={draft.deal_value}
+                    onChange={set("deal_value")}
+                    placeholder={currency === "INR" ? "25,000" : "1,500"}
+                  />
+                </Field>
+                <Field label="Currency" group>
+                  <Segmented
+                    id="panel-currency"
+                    options={CURRENCIES}
+                    value={currency}
+                    onChange={(c) => set("quote_currency")(c)}
+                  />
+                </Field>
+              </div>
 
               <Field label="Next follow-up" group>
                 <input
@@ -374,33 +561,48 @@ export function LeadPanel({ lead, defaultStatus, today, onClose, onSave, onDelet
               </Field>
             </Section>
 
-            {/* ---------- Quote ---------- */}
-            <Section title="Quote" note="What you quoted this business.">
-              <div className="grid grid-cols-[1fr_auto] gap-3">
-                <Field label="Website price">
+            {/* ---------- Proposal ---------- */}
+            <div ref={proposalRef} className="scroll-mt-4">
+            <Section title="Proposal" note={`Price in ${currency}`}>
+              <div className="grid grid-cols-2 gap-3">
+                <div ref={priceRef}>
+                  <Field label="Website price">
+                    <MoneyInput
+                      symbol={symbol}
+                      value={draft.quote_amount}
+                      onChange={set("quote_amount")}
+                      placeholder={currency === "INR" ? "25,000" : "1,500"}
+                    />
+                  </Field>
+                </div>
+                <Field label="Care plan / month">
                   <MoneyInput
                     symbol={symbol}
-                    value={draft.quote_amount}
-                    onChange={set("quote_amount")}
-                    placeholder={currency === "INR" ? "25,000" : "1,500"}
-                  />
-                </Field>
-                <Field label="Currency" group>
-                  <Segmented
-                    id="panel-currency"
-                    options={["INR", "USD"]}
-                    value={currency}
-                    onChange={(c) => set("quote_currency")(c)}
+                    value={draft.care_plan_monthly}
+                    onChange={set("care_plan_monthly")}
+                    placeholder={currency === "INR" ? "2,000" : "99"}
                   />
                 </Field>
               </div>
-              <Field label="Care plan / month">
-                <MoneyInput
-                  symbol={symbol}
-                  value={draft.care_plan_monthly}
-                  onChange={set("care_plan_monthly")}
-                  placeholder={currency === "INR" ? "2,000" : "99"}
-                />
+              <Field label="Sent on" group>
+                <div className="flex gap-2">
+                  <input
+                    type="date"
+                    aria-label="Proposal sent on"
+                    value={draft.quote_sent_at}
+                    onChange={(e) => set("quote_sent_at")(e.target.value)}
+                    className={inputClass}
+                  />
+                  {draft.quote_sent_at !== today && (
+                    <button
+                      type="button"
+                      onClick={() => set("quote_sent_at")(today)}
+                      className="h-11 shrink-0 rounded-xl border border-line px-4 text-sm font-medium text-ink transition-colors hover:border-accent/60 hover:text-chiffon"
+                    >
+                      Today
+                    </button>
+                  )}
+                </div>
               </Field>
               <Field label="What's included">
                 <textarea
@@ -413,6 +615,7 @@ export function LeadPanel({ lead, defaultStatus, today, onClose, onSave, onDelet
                 />
               </Field>
             </Section>
+            </div>
 
             {/* ---------- Billing ---------- */}
             <Section title="Billing details" note="Saved for invoices later.">
@@ -435,11 +638,11 @@ export function LeadPanel({ lead, defaultStatus, today, onClose, onSave, onDelet
                   className={areaClass}
                 />
               </Field>
-              <Field label={country === "IN" ? "GSTIN" : "Tax ID / EIN"}>
+              <Field label={tax.label}>
                 <input
                   value={draft.tax_id}
                   onChange={(e) => set("tax_id")(e.target.value.toUpperCase())}
-                  placeholder={country === "IN" ? "27ABCDE1234F1Z5 (optional)" : "12-3456789 (optional)"}
+                  placeholder={tax.placeholder}
                   maxLength={30}
                   className={`${inputClass} font-mono text-sm`}
                 />

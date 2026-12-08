@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { Field, MoneyInput, inputClass, parseMoney } from "@/components/ui/form";
 import type { Settings } from "@/lib/money";
 
-// Small modal: monthly goal, USD rate and daily targets (WhatsApps / calls / emails).
+// Small modal: monthly goal, USD + CAD rates and daily targets (WhatsApps / calls / emails).
 // Bottom sheet on phones, centred card on bigger screens. Render inside <AnimatePresence>.
 export function SettingsModal({
   settings,
@@ -19,6 +19,7 @@ export function SettingsModal({
   const [draft, setDraft] = useState({
     goal: String(settings.monthly_goal_inr),
     rate: String(settings.usd_to_inr),
+    cad: String(settings.cad_to_inr),
     whatsapps: String(settings.target_whatsapps),
     calls: String(settings.target_calls),
     emails: String(settings.target_emails),
@@ -42,9 +43,10 @@ export function SettingsModal({
     e.preventDefault();
     const goal = parseMoney(draft.goal);
     const rate = parseMoney(draft.rate);
+    const cad = parseMoney(draft.cad);
     const targets = [draft.whatsapps, draft.calls, draft.emails].map((t) => (/^\d{1,4}$/.test(t.trim()) ? Number(t) : NaN));
-    if (goal === null || Number.isNaN(goal) || rate === null || Number.isNaN(rate) || rate <= 0 || targets.some(Number.isNaN)) {
-      setError("Use plain numbers: goal like 60000, rate like 85, targets like 20.");
+    if (goal === null || Number.isNaN(goal) || rate === null || Number.isNaN(rate) || rate <= 0 || cad === null || Number.isNaN(cad) || cad <= 0 || targets.some(Number.isNaN)) {
+      setError("Use plain numbers: goal like 100000, rates like 85 and 61, targets like 20.");
       return;
     }
     setSaving(true);
@@ -52,6 +54,7 @@ export function SettingsModal({
     const err = await onSave({
       monthly_goal_inr: goal,
       usd_to_inr: rate,
+      cad_to_inr: cad,
       target_whatsapps: targets[0],
       target_calls: targets[1],
       target_emails: targets[2],
@@ -93,14 +96,19 @@ export function SettingsModal({
       >
         <form onSubmit={submit} className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] md:p-6">
           <h2 className="text-lg font-semibold tracking-tight text-ink">Settings</h2>
-          <p className="mt-1 text-sm text-muted">Your goal, the dollar rate and daily targets.</p>
+          <p className="mt-1 text-sm text-muted">Your goal, dollar rates and daily targets. All totals show in ₹.</p>
 
-          <div className="mt-5 grid grid-cols-2 gap-3">
+          <div className="mt-5">
             <Field label="Monthly goal">
-              <MoneyInput symbol="₹" value={draft.goal} onChange={set("goal")} placeholder="60,000" />
+              <MoneyInput symbol="₹" value={draft.goal} onChange={set("goal")} placeholder="1,00,000" />
             </Field>
+          </div>
+          <div className="mt-4 grid grid-cols-2 gap-3">
             <Field label="1 USD in ₹">
               <MoneyInput symbol="₹" value={draft.rate} onChange={set("rate")} placeholder="85" />
+            </Field>
+            <Field label="1 CAD in ₹">
+              <MoneyInput symbol="₹" value={draft.cad} onChange={set("cad")} placeholder="61" />
             </Field>
           </div>
 

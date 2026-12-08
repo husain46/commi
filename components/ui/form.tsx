@@ -33,7 +33,7 @@ export function Section({ title, note, children }: { title: string; note?: strin
   );
 }
 
-// Pill toggle, e.g. IN | US. `id` must be unique on the page (animated pill).
+// Pill toggle, e.g. IN | US | CA. `id` must be unique on the page (animated pill).
 export function Segmented<T extends string>({
   id,
   options,
@@ -98,7 +98,7 @@ export function MoneyInput({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         maxLength={15}
-        className={`${inputClass} pl-8 tabular-nums`}
+        className={`${inputClass} ${symbol.length > 1 ? "pl-12" : "pl-8"} tabular-nums`}
       />
     </span>
   );

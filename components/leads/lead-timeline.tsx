@@ -18,7 +18,7 @@ import {
   type ActivityType,
 } from "@/lib/activity";
 import { daysBetween } from "@/lib/date";
-import type { Lead, LeadStatus } from "@/lib/leads";
+import { NO_REPLY_REASON, type Lead, type LeadStatus } from "@/lib/leads";
 import { createClient } from "@/lib/supabase/client";
 import { LeadBadgeChip } from "./lead-badge";
 import { ReplyIcon } from "./lead-icons";
@@ -33,6 +33,7 @@ const DOT: Record<ActivityType, string> = {
   call: "bg-chiffon",
   email: "bg-muted",
   demo_sent: "bg-accent-soft",
+  proposal_sent: "bg-chiffon",
   they_replied: "bg-accent",
   meeting: "bg-chiffon/70",
   note: "bg-line",
@@ -51,7 +52,7 @@ export function LeadFollowUp({
   today: string;
   logOpen: boolean;
   onLog: LogFn;
-  onMove: (status: LeadStatus) => void;
+  onMove: (status: LeadStatus, extra?: Partial<Lead>) => void;
   newActivity: Activity | null; // logged from the panel's WhatsApp/Call/Email buttons
 }) {
   const supabase = useMemo(() => createClient(), []);
@@ -164,7 +165,7 @@ export function LeadFollowUp({
             <motion.button
               type="button"
               whileTap={{ scale: 0.97 }}
-              onClick={() => onMove("lost")}
+              onClick={() => onMove("lost", { lost_reason: NO_REPLY_REASON })}
               className="mt-2 flex h-11 w-full items-center justify-between gap-2 rounded-xl border border-dashed border-line px-3.5 text-left text-xs text-muted transition-colors hover:border-accent/50 hover:text-ink"
             >
               <span>Cold · no reply after {MAX_FOLLOW_UPS} follow-ups</span>

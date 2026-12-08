@@ -16,7 +16,7 @@ export async function MoneySection() {
     supabase.from("payments").select(PAYMENT_COLUMNS).order("created_at", { ascending: false }),
     supabase
       .from("settings")
-      .select("monthly_goal_inr, usd_to_inr, target_whatsapps, target_calls, target_emails")
+      .select("monthly_goal_inr, usd_to_inr, cad_to_inr, target_whatsapps, target_calls, target_emails")
       .maybeSingle(),
     supabase
       .from("leads")
@@ -29,6 +29,7 @@ export async function MoneySection() {
     ? {
         monthly_goal_inr: Number(s.monthly_goal_inr),
         usd_to_inr: Number(s.usd_to_inr),
+        cad_to_inr: Number(s.cad_to_inr),
         target_whatsapps: s.target_whatsapps,
         target_calls: s.target_calls,
         target_emails: s.target_emails,

@@ -50,7 +50,7 @@ create table if not exists public.tasks (
 create index if not exists tasks_user_date_idx on public.tasks (user_id, date);
 
 -- ---------------------------------------------------------------------
--- leads — dental clinics (India + US)
+-- leads — businesses in any niche (India, USA, Canada)
 -- ---------------------------------------------------------------------
 create table if not exists public.leads (
   id              uuid primary key default gen_random_uuid(),
@@ -60,9 +60,9 @@ create table if not exists public.leads (
   phone           text,
   email           text,
   city            text,
-  country         text not null default 'IN' check (country in ('IN', 'US')),
+  country         text not null default 'IN' check (country in ('IN', 'US', 'CA')),
   status          text not null default 'new'
-                  check (status in ('new', 'talking', 'demo', 'won', 'lost')),
+                  check (status in ('new', 'talking', 'demo', 'proposal', 'won', 'lost')),
   next_follow_up  date,
   notes           text,
   created_at      timestamptz not null default now()
@@ -74,7 +74,7 @@ create index if not exists leads_user_followup_idx on public.leads (user_id, nex
 -- an invoice will need later. Safe to run on an existing leads table.
 alter table public.leads add column if not exists demo_url          text;
 alter table public.leads add column if not exists quote_amount      numeric(12, 2) check (quote_amount >= 0);
-alter table public.leads add column if not exists quote_currency    text not null default 'INR' check (quote_currency in ('INR', 'USD'));
+alter table public.leads add column if not exists quote_currency    text not null default 'INR' check (quote_currency in ('INR', 'USD', 'CAD'));
 alter table public.leads add column if not exists care_plan_monthly numeric(12, 2) check (care_plan_monthly >= 0);
 alter table public.leads add column if not exists quote_details     text;
 alter table public.leads add column if not exists billing_name      text;
@@ -90,7 +90,7 @@ create table if not exists public.payments (
   client_name  text not null,
   lead_id      uuid references public.leads (id) on delete set null,
   amount       numeric(12, 2) not null check (amount >= 0),
-  currency     text not null default 'INR' check (currency in ('INR', 'USD')),
+  currency     text not null default 'INR' check (currency in ('INR', 'USD', 'CAD')),
   type         text not null default 'website' check (type in ('website', 'care_plan')),
   status       text not null default 'pending' check (status in ('pending', 'paid')),
   due_date     date,
@@ -107,6 +107,7 @@ create table if not exists public.settings (
   user_id           uuid primary key default auth.uid() references auth.users (id) on delete cascade,
   monthly_goal_inr  numeric(12, 2) not null default 60000,
   usd_to_inr        numeric(10, 2) not null default 85,
+  cad_to_inr        numeric(10, 2) not null default 61,
   target_whatsapps  integer not null default 20,
   target_calls      integer not null default 10,
   target_emails     integer not null default 20,
@@ -145,12 +146,53 @@ create table if not exists public.activities (
   id          uuid primary key default gen_random_uuid(),
   user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
   lead_id     uuid not null references public.leads (id) on delete cascade,
-  type        text not null check (type in ('whatsapp', 'call', 'email', 'demo_sent', 'they_replied', 'meeting', 'note')),
+  type        text not null check (type in ('whatsapp', 'call', 'email', 'demo_sent', 'proposal_sent', 'they_replied', 'meeting', 'note')),
   note        text,
   created_at  timestamptz not null default now()
 );
 create index if not exists activities_lead_idx on public.activities (lead_id, created_at desc);
 create index if not exists activities_user_idx on public.activities (user_id, created_at desc);
+
+-- =====================================================================
+-- Step B migration — leads that help close deals (supabase/migrations/002_leads_deals.sql)
+-- =====================================================================
+
+-- Widen checks on databases created before step B (no-ops on a fresh install).
+alter table public.leads drop constraint if exists leads_country_check;
+alter table public.leads add constraint leads_country_check check (country in ('IN', 'US', 'CA'));
+alter table public.leads drop constraint if exists leads_status_check;
+alter table public.leads add constraint leads_status_check
+  check (status in ('new', 'talking', 'demo', 'proposal', 'won', 'lost'));
+alter table public.leads drop constraint if exists leads_quote_currency_check;
+alter table public.leads add constraint leads_quote_currency_check check (quote_currency in ('INR', 'USD', 'CAD'));
+alter table public.payments drop constraint if exists payments_currency_check;
+alter table public.payments add constraint payments_currency_check check (currency in ('INR', 'USD', 'CAD'));
+alter table public.activities drop constraint if exists activities_type_check;
+alter table public.activities add constraint activities_type_check
+  check (type in ('whatsapp', 'call', 'email', 'demo_sent', 'proposal_sent', 'they_replied', 'meeting', 'note'));
+
+-- New lead fields.
+alter table public.leads add column if not exists niche         text;
+alter table public.leads add column if not exists source        text;
+alter table public.leads add column if not exists lost_reason   text;
+alter table public.leads add column if not exists quote_sent_at date; -- day the proposal was sent
+create index if not exists leads_user_niche_idx on public.leads (user_id, niche);
+
+alter table public.settings add column if not exists cad_to_inr numeric(10, 2) not null default 61;
+
+-- message_templates — own WhatsApp / email messages with {name}, {business}, {demo_url}…
+create table if not exists public.message_templates (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  name        text not null,
+  kind        text not null default 'other'
+              check (kind in ('first', 'follow_up_1', 'follow_up_2', 'follow_up_3', 'proposal_follow_up', 'other')),
+  channel     text not null default 'whatsapp' check (channel in ('whatsapp', 'email')),
+  subject     text,
+  body        text not null,
+  created_at  timestamptz not null default now()
+);
+create index if not exists message_templates_user_idx on public.message_templates (user_id, created_at);
 
 -- =====================================================================
 -- Row Level Security: only the owner can read/write their own rows
@@ -159,7 +201,7 @@ do $$
 declare
   t text;
 begin
-  foreach t in array array['deen_log', 'daily_work', 'tasks', 'leads', 'payments', 'settings', 'activities']
+  foreach t in array array['deen_log', 'daily_work', 'tasks', 'leads', 'payments', 'settings', 'activities', 'message_templates']
   loop
     execute format('alter table public.%I enable row level security', t);
     execute format('drop policy if exists "owner_all" on public.%I', t);

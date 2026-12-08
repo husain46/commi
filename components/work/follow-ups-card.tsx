@@ -19,7 +19,7 @@ export type FollowUp = Pick<
   | "follow_up_count"
 >;
 
-const STATUS_LABEL: Record<string, string> = { new: "New", talking: "Talking", demo: "Demo" };
+const STATUS_LABEL: Record<string, string> = { new: "New", talking: "Talking", demo: "Demo sent", proposal: "Proposal sent" };
 
 // They replied (your move) first, then the oldest overdue, then today's.
 export function sortFollowUps(list: FollowUp[]) {

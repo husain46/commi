@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Leads · DopeOrca Daily" };
 export default function LeadsPage() {
   return (
     <>
-      <PageHeader eyebrow="Dental clinics · India + US" title="Leads" />
+      <PageHeader eyebrow="India · USA · Canada" title="Leads" />
       <Suspense fallback={<LeadsSkeleton />}>
         <LeadsSection />
       </Suspense>

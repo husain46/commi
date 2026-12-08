@@ -10,6 +10,7 @@ export const ACTIVITY_TYPES = [
   { key: "call", label: "Call" },
   { key: "email", label: "Email" },
   { key: "demo_sent", label: "Demo sent" },
+  { key: "proposal_sent", label: "Proposal sent" },
   { key: "they_replied", label: "They replied" },
   { key: "meeting", label: "Meeting" },
   { key: "note", label: "Note" },
@@ -32,7 +33,7 @@ export const FOLLOW_UP_GAPS = [2, 4, 7];
 export const MAX_FOLLOW_UPS = FOLLOW_UP_GAPS.length;
 
 // Things Shahid sends → the ball is in their court.
-const OUTREACH: ActivityType[] = ["whatsapp", "call", "email", "demo_sent"];
+const OUTREACH: ActivityType[] = ["whatsapp", "call", "email", "demo_sent", "proposal_sent"];
 
 export function activityLabel(type: string | null) {
   return ACTIVITY_TYPES.find((t) => t.key === type)?.label ?? "Contact";
@@ -51,6 +52,13 @@ export function activityPatch(lead: Lead, type: ActivityType, today: string, now
       next_follow_up: addDays(today, gap),
       // 3 follow-ups and still no reply → gone cold.
       ...(count >= MAX_FOLLOW_UPS ? { temperature: "cold" as const } : {}),
+      // Proposal sent → Proposal stage, dated today.
+      ...(type === "proposal_sent"
+        ? {
+            quote_sent_at: today,
+            ...(lead.status === "won" || lead.status === "lost" ? {} : { status: "proposal" as const }),
+          }
+        : {}),
     };
   }
   if (type === "they_replied") {

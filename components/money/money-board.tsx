@@ -6,6 +6,7 @@ import { Stagger, StaggerItem } from "@/components/motion";
 import { daysBetween } from "@/lib/date";
 import type { Currency, LeadStatus } from "@/lib/leads";
 import {
+  CURRENCIES,
   PAYMENT_COLUMNS,
   TYPE_LABEL,
   formatMoney,
@@ -15,6 +16,7 @@ import {
   toINR,
   type Payment,
   type PaymentInput,
+  type Rates,
   type Settings,
 } from "@/lib/money";
 import { createClient } from "@/lib/supabase/client";
@@ -65,29 +67,37 @@ export function MoneyBoard({ userId, today, initialPayments, initialSettings, le
   }
 
   // ---------- numbers ----------
-  const rate = settings.usd_to_inr;
+  const rates = useMemo(
+    () => ({ usd_to_inr: settings.usd_to_inr, cad_to_inr: settings.cad_to_inr }),
+    [settings.usd_to_inr, settings.cad_to_inr],
+  );
   const thisMonth = monthOf(today);
   const stats = useMemo(() => {
     const paidThisMonth = payments.filter((p) => p.status === "paid" && p.paid_date && monthOf(p.paid_date) === thisMonth);
-    const sum = (list: Payment[]) => list.reduce((n, p) => n + toINR(p.amount, p.currency, rate), 0);
+    const sum = (list: Payment[]) => list.reduce((n, p) => n + toINR(p.amount, p.currency, rates), 0);
     const pending = payments.filter((p) => p.status === "pending");
     const wonCare = leads.filter((l) => l.status === "won" && l.care_plan_monthly != null);
     return {
       earned: sum(paidThisMonth),
-      earnedINR: paidThisMonth.filter((p) => p.currency === "INR").reduce((n, p) => n + Number(p.amount), 0),
-      earnedUSD: paidThisMonth.filter((p) => p.currency === "USD").reduce((n, p) => n + Number(p.amount), 0),
+      // Per currency, e.g. ["₹20,000", "$300"] — only the ones with money in them.
+      earnedParts: CURRENCIES.map((c) => ({
+        c,
+        n: paidThisMonth.filter((p) => p.currency === c).reduce((n, p) => n + Number(p.amount), 0),
+      }))
+        .filter((x) => x.n > 0)
+        .map((x) => formatMoney(x.n, x.c)),
       pending: sum(pending),
       pendingCount: pending.length,
       overdue: pending.filter((p) => p.due_date && p.due_date < today).length,
       careReceived: sum(paidThisMonth.filter((p) => p.type === "care_plan")),
-      careExpected: wonCare.reduce((n, l) => n + toINR(Number(l.care_plan_monthly), l.quote_currency, rate), 0),
+      careExpected: wonCare.reduce((n, l) => n + toINR(Number(l.care_plan_monthly), l.quote_currency, rates), 0),
       careClients: wonCare.length,
       months: lastMonths(today, 6).map((key) => ({
         key,
         inr: sum(payments.filter((p) => p.status === "paid" && p.paid_date && monthOf(p.paid_date) === key)),
       })),
     };
-  }, [payments, leads, rate, thisMonth, today]);
+  }, [payments, leads, rates, thisMonth, today]);
 
   const goal = settings.monthly_goal_inr;
   const goalPct = goal > 0 ? Math.min(1, stats.earned / goal) : 0;
@@ -188,8 +198,8 @@ export function MoneyBoard({ userId, today, initialPayments, initialSettings, le
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
           <StaggerItem>
             <StatCard label="Earned this month" value={formatMoney(stats.earned, "INR")}>
-              {stats.earnedUSD > 0
-                ? `${formatMoney(stats.earnedINR, "INR")} + ${formatMoney(stats.earnedUSD, "USD")} @ ₹${rate}`
+              {stats.earnedParts.length > 1 || (stats.earnedParts.length === 1 && !stats.earnedParts[0].startsWith("₹"))
+                ? stats.earnedParts.join(" + ")
                 : stats.earned > 0
                   ? "All in ₹"
                   : "Nothing paid yet"}
@@ -280,7 +290,7 @@ export function MoneyBoard({ userId, today, initialPayments, initialSettings, le
                       key={p.id}
                       payment={p}
                       today={today}
-                      rate={rate}
+                      rates={rates}
                       onOpen={() => setPanel({ id: p.id })}
                       onMarkPaid={() => markPaid(p)}
                     />
@@ -362,13 +372,13 @@ function StatCard({
 function PaymentRow({
   payment: p,
   today,
-  rate,
+  rates,
   onOpen,
   onMarkPaid,
 }: {
   payment: Payment;
   today: string;
-  rate: number;
+  rates: Rates;
   onOpen: () => void;
   onMarkPaid: () => void;
 }) {
@@ -410,8 +420,10 @@ function PaymentRow({
           <span className={`block text-[15px] font-semibold tabular-nums ${pending ? "text-ink" : "text-chiffon"}`}>
             {formatMoney(p.amount, p.currency)}
           </span>
-          {p.currency === "USD" && (
-            <span className="block text-[11px] tabular-nums text-muted">≈ {formatMoney(Math.round(p.amount * rate), "INR")}</span>
+          {p.currency !== "INR" && (
+            <span className="block text-[11px] tabular-nums text-muted">
+              ≈ {formatMoney(Math.round(toINR(p.amount, p.currency, rates)), "INR")}
+            </span>
           )}
         </span>
       </button>
