@@ -73,7 +73,14 @@ export function activityPatch(lead: Lead, type: ActivityType, today: string, now
     };
   }
   if (type === "meeting") {
-    return { last_contacted_at: nowIso, last_contact_type: type, waiting_on: "me", follow_up_count: 0 };
+    // After a meeting the next step is yours (recap / proposal) → today's Moves.
+    return {
+      last_contacted_at: nowIso,
+      last_contact_type: type,
+      waiting_on: "me",
+      follow_up_count: 0,
+      next_follow_up: today,
+    };
   }
   return {}; // a note changes nothing
 }

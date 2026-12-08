@@ -1,7 +1,13 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { DeenSection, DeenSkeleton } from "@/components/deen/deen-section";
-import { ActionSection, ActionSkeleton, DayScoreSection, NowSection } from "@/components/home/action-side";
+import {
+  ActionSection,
+  ActionSkeleton,
+  DayScoreSection,
+  MeetingsSection,
+  NowSection,
+} from "@/components/home/action-side";
 import {
   CardSkeleton,
   GoalSection,
@@ -26,7 +32,7 @@ async function Greeting() {
 }
 
 // Command Center: everything in front of your eyes, in the order you act on it.
-// Phone: one column, 1 → 8. Laptop: actions on the left, money on the right.
+// Phone: one column, 1 → 8 (+ meetings today right under Now). Laptop: actions on the left, money on the right.
 export default function CommandCenterPage() {
   return (
     <>
@@ -47,6 +53,12 @@ export default function CommandCenterPage() {
           <StaggerItem>
             <Suspense fallback={<CardSkeleton rows={2} />}>
               <NowSection />
+            </Suspense>
+          </StaggerItem>
+          {/* Hidden (empty) on days without meetings. */}
+          <StaggerItem className="empty:hidden">
+            <Suspense fallback={null}>
+              <MeetingsSection />
             </Suspense>
           </StaggerItem>
           <StaggerItem>

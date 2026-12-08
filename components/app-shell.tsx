@@ -1,11 +1,12 @@
 "use client";
 
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { Logo } from "./logo";
 import { LogoutButton } from "./logout-button";
-import { LeadsIcon, MoneyIcon, ScheduleIcon, TodayIcon } from "./nav-icons";
+import { LeadsIcon, MeetingsIcon, MoneyIcon, MoreIcon, ScheduleIcon, TodayIcon } from "./nav-icons";
 
 const NAV = [
   { href: "/", label: "Home", Icon: TodayIcon },
@@ -13,6 +14,10 @@ const NAV = [
   { href: "/schedule", label: "Schedule", Icon: ScheduleIcon },
   { href: "/money", label: "Money", Icon: MoneyIcon },
 ] as const;
+
+// Less used pages: in the sidebar on laptop, under "More" on phone.
+const MORE = [{ href: "/meetings", label: "Meetings", Icon: MeetingsIcon }] as const;
+const SIDEBAR = [...NAV.slice(0, 3), ...MORE, NAV[3]];
 
 const pillSpring = { type: "spring", stiffness: 420, damping: 34 } as const;
 
@@ -32,7 +37,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </Link>
 
         <nav className="mt-10 flex flex-col gap-1">
-          {NAV.map(({ href, label, Icon }) => {
+          {SIDEBAR.map(({ href, label, Icon }) => {
             const active = isActive(pathname, href);
             return (
               <Link
@@ -113,8 +118,80 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </li>
             );
           })}
+          <li className="flex-1">
+            <MoreMenu pathname={pathname} />
+          </li>
         </ul>
       </nav>
+    </div>
+  );
+}
+
+// Phone: "More" → small menu above the bottom nav (Meetings, …).
+function MoreMenu({ pathname }: { pathname: string }) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const active = MORE.some((m) => isActive(pathname, m.href));
+
+  // Close after navigating.
+  const [prevPath, setPrevPath] = useState(pathname);
+  if (pathname !== prevPath) {
+    setPrevPath(pathname);
+    setOpen(false);
+  }
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
+  }, [open]);
+
+  return (
+    <div ref={rootRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        className={`relative flex w-full flex-col items-center gap-1 rounded-2xl px-3 py-2 text-[11px] font-medium transition-colors ${
+          active || open ? "text-chiffon" : "text-muted"
+        }`}
+      >
+        {active && (
+          <motion.span layoutId="bottom-pill" transition={pillSpring} className="absolute inset-0 rounded-2xl bg-card" />
+        )}
+        <MoreIcon className={`relative ${active ? "text-accent-soft" : ""}`} />
+        <span className="relative">More</span>
+      </button>
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            role="menu"
+            initial={{ opacity: 0, y: 8, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 8, scale: 0.97, transition: { duration: 0.12 } }}
+            transition={pillSpring}
+            className="absolute bottom-full right-0 mb-3 w-48 origin-bottom-right overflow-hidden rounded-2xl border border-line bg-card p-1.5 shadow-[0_16px_40px_-12px_rgba(0,0,0,0.9)]"
+          >
+            {MORE.map(({ href, label, Icon }) => (
+              <Link
+                key={href}
+                href={href}
+                role="menuitem"
+                className={`flex h-12 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors ${
+                  isActive(pathname, href) ? "bg-base text-chiffon" : "text-ink hover:bg-base"
+                }`}
+              >
+                <Icon className={isActive(pathname, href) ? "text-accent-soft" : "text-muted"} />
+                {label}
+              </Link>
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

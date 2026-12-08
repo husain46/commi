@@ -263,6 +263,23 @@ create table if not exists public.day_scores (
   unique (user_id, date)
 );
 
+-- meetings — booked calls. starts_at is the real moment (shown in IST + client_timezone).
+create table if not exists public.meetings (
+  id               uuid primary key default gen_random_uuid(),
+  user_id          uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  lead_id          uuid references public.leads (id) on delete set null,
+  title            text not null,
+  starts_at        timestamptz not null,
+  duration         integer not null default 30 check (duration between 5 and 600), -- minutes
+  link             text,
+  client_timezone  text not null default 'Asia/Kolkata',
+  notes            text,
+  outcome          text not null default 'scheduled' check (outcome in ('scheduled', 'done', 'no_show')),
+  created_at       timestamptz not null default now()
+);
+create index if not exists meetings_user_start_idx on public.meetings (user_id, starts_at);
+create index if not exists meetings_lead_idx on public.meetings (lead_id);
+
 -- =====================================================================
 -- Row Level Security: only the owner can read/write their own rows
 -- =====================================================================
@@ -270,7 +287,7 @@ do $$
 declare
   t text;
 begin
-  foreach t in array array['deen_log', 'daily_work', 'tasks', 'leads', 'payments', 'settings', 'activities', 'message_templates', 'fx_rates', 'monthly_goals', 'time_blocks', 'day_scores']
+  foreach t in array array['deen_log', 'daily_work', 'tasks', 'leads', 'payments', 'settings', 'activities', 'message_templates', 'fx_rates', 'monthly_goals', 'time_blocks', 'day_scores', 'meetings']
   loop
     execute format('alter table public.%I enable row level security', t);
     execute format('drop policy if exists "owner_all" on public.%I', t);

@@ -1,4 +1,5 @@
 import { DayScoreCard } from "@/components/schedule/day-score-card";
+import { MeetingsToday } from "@/components/meetings/meetings-today";
 import { NowCard } from "@/components/schedule/now-card";
 import { ActionBoard } from "./action-board";
 import { loadHome } from "./load-home";
@@ -18,6 +19,14 @@ export async function NowSection() {
       tasksUpgraded={day.tasksUpgraded}
     />
   );
+}
+
+// ---------- Meetings today (countdown, Join, outcome) — renders nothing when there are none ----------
+export async function MeetingsSection() {
+  const { today, meetings, leads } = await loadHome();
+  if (meetings.length === 0) return null;
+  const ids = new Set(meetings.map((m) => m.lead_id));
+  return <MeetingsToday today={today} meetings={meetings} leads={leads.filter((l) => ids.has(l.id))} />;
 }
 
 // ---------- Day Score (yesterday + last 7 days) ----------

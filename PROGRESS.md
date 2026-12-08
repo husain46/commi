@@ -1,6 +1,6 @@
 # PROGRESS — what exists now
 
-Updated after each step of `FINAL-PLAN.md`. Last update: **Step D — Schedule, tasks, 12 AM reset, Day Score** (2026-12-08).
+Updated after each step of `FINAL-PLAN.md`. Last update: **Step E — Meetings** (2026-12-08).
 
 ## Done
 
@@ -12,12 +12,14 @@ Updated after each step of `FINAL-PLAN.md`. Last update: **Step D — Schedule, 
 | B+ | Any country (searchable, flag + name, auto-currency), any currency code, live ₹ rates cached daily, "≈ ₹…" under every foreign amount |
 | C | Command Center home page: Now, Deen row, targets rings, Today's Moves, goal tracker, money waiting, pipeline, gone cold + monthly goals |
 | D | `/schedule`: editable time blocks (tied to prayer times), tasks with time + priority, Carry over, 12 AM reset, Day Score + 7-day streak |
+| E | Meetings: book from a lead or `/meetings`, IST + client time, Meetings today on Home (countdown + Join), outcome → move stage |
 
 ## Pages
 
 - `/login` — email + password (Supabase).
 - `/` — **Command Center** (nav: Home). Greeting by IST time + date. Phone: one column 1→8. Laptop: actions left, money right. All data loaded once per request (`components/home/load-home.ts`, React `cache`), each card streams with its own skeleton.
   1. **Now** — current IST time, **current time block** (category, title, start–end, progress bar, "Xm left") or "Free time", **Next: block · time (in Xm)**, then today's tasks ("Do this now" = first open task) with Carry over. "Edit plan →" goes to `/schedule`. Reloads itself at 12 AM IST.
+  - **Meetings today** (right under Now, hidden on days without meetings) — today's meetings + any from the last 7 days still waiting for an outcome. Each: title, lead (tap → opens it), "9:30 PM IST · 11:00 AM EST", length, live countdown ("in 2h 15m" / "Live · 18m left"). **Join** lights up red 15 min before. After it ends: **It happened** / **No-show** → then "Move <lead> to: Talking / Demo sent / Proposal sent / Won / Lost" or Keep. No-show → "Book again" (opens `/meetings` with it prefilled).
   2. **Deen row** — 5 prayers + Quran as tick chips with today's times, next prayer countdown, streak, Edit times, Quran note (shows once Quran is ticked). Reloads itself at 12 AM IST.
   3. **Today's targets** — animated rings: Messages (WhatsApp + email + demo/proposal sent) vs WhatsApp+email targets, Calls vs call target, Follow-ups cleared X/Y. Counted from today's `activities`; "+ Add extra" adds manual counts (saved in `daily_work`).
   4. **Today's Moves** — They replied → overdue (oldest first) → due today. One-tap WhatsApp (template filled in) / Call / Email logs the activity, sets next follow-up, the lead slides out and the rings fill. Tap the name → opens the lead.
@@ -41,6 +43,10 @@ Updated after each step of `FINAL-PLAN.md`. Last update: **Step D — Schedule, 
   - Categories: Deen, Leads, Build, Follow-ups, Calls, Other (colour dot each).
   - **Tasks**: clock button next to Add → optional time + priority (High / Normal / Low). Order: High → by time → oldest. "High" chip + time under the title.
   - **Carry over** (amber box, also on Home): unfinished tasks from the last 7 days → "Move to today" each, "Move all to today", or ✕ to drop.
+- `/meetings` (nav: sidebar on laptop, **More** menu on phone) — "+ Book meeting", **How did it go?** (ended, no outcome yet), **Today**, **Coming up** (grouped by day), **Past 30 days** (done / no-show counts). Tap a title → edit / delete. `?rebook=<meeting id>`, `?book=<lead id>` open the form.
+  - **Book form**: lead (searchable), title ("Call with <business>"), **their timezone** (searchable, picked from the lead's country: US → Eastern, Canada → Toronto; changeable), **time typed in IST or their time** (switching keeps the same moment), date + time, live preview "9:30 PM IST · 11:00 AM EST", length 15/30/45/60, meeting link, notes. Daylight saving handled.
+  - Lead panel → **Meetings** section (after the timeline): this lead's meetings, "+ Book meeting" inline (reuses their last timezone), same outcome + stage buttons.
+  - Outcome **done** → "Meeting" on the lead's timeline, lead = Your move + follow-up today (shows in Today's Moves). **No-show** → note on the timeline.
 - `/money` — income vs this month's goal (from `monthly_goals`; saving the goal in Settings saves it for this month too), payments (any currency, ≈ ₹ under foreign amounts), care plans, settings modal (goal, targets, **"Rates updated: <time>" + Refresh**, "Rates by ExchangeRate-API" credit). Manual USD/CAD rate fields removed.
 
 ## Currency rates (`lib/fx.ts`)
@@ -82,8 +88,9 @@ Updated after each step of `FINAL-PLAN.md`. Last update: **Step D — Schedule, 
   - `002_leads_deals.sql` — country CA, stage `proposal`, CAD everywhere, `niche`, `source`, `lost_reason`, `quote_sent_at`, `settings.cad_to_inr`, activity `proposal_sent`, `message_templates` table (RLS).
   - `003_any_country_fx.sql` — any ISO country / currency code (checks loosened), `fx_rates` table (RLS).
   - `004_monthly_goals.sql` — `monthly_goals` (`month` 'YYYY-MM', `goal_inr`, RLS), December 2026 = ₹1,00,000. Without it the app falls back to `settings.monthly_goal_inr`.
+  - `006_meetings.sql` — `meetings` (`lead_id`, `title`, `starts_at` timestamptz, `duration` minutes, `link`, `client_timezone` IANA, `notes`, `outcome` scheduled/done/no_show). RLS. Without it: `/meetings` shows a setup note, Home hides the card.
   - `005_schedule.sql` — `tasks.time` ('HH:MM'), `tasks.priority` (high/normal/low), `time_blocks` (`title`, `start_time`/`end_time` = 'HH:MM' or prayer key, `category`), `day_scores` (`date`, `score` + 4 parts). RLS. Without it: default plan shown read-only, tasks without time/priority, scores computed but not saved.
-- Tables: `deen_log`, `daily_work`, `tasks`, `leads`, `payments`, `settings`, `activities`, `message_templates`, `fx_rates`, `monthly_goals`, `time_blocks`, `day_scores`.
+- Tables: `deen_log`, `daily_work`, `tasks`, `leads`, `payments`, `settings`, `activities`, `message_templates`, `fx_rates`, `monthly_goals`, `time_blocks`, `day_scores`, `meetings`.
 
 ## Key files
 
@@ -103,8 +110,11 @@ Updated after each step of `FINAL-PLAN.md`. Last update: **Step D — Schedule, 
 - `lib/tasks.ts` — Task type, priorities, sort, `fetchTasks` (falls back to old columns before migration 005).
 - `lib/day-score.ts` (score rules, streak) · `lib/day-server.ts` (`loadDay`: prayer times, targets, blocks (+ seeds defaults), today's tasks, carry over, saves missing Day Scores).
 - `components/schedule/` — `now-card.tsx`, `task-list.tsx` (tasks + Carry over, `now` / `full`), `schedule-board.tsx` (plan + block editor), `day-score-card.tsx`, `schedule-section.tsx`, `use-now.ts` (ticking clock + midnight refresh).
+- `lib/meetings.ts` — Meeting type, timezones (country → zone, abbreviations, all-zones list), wall time ↔ moment, "IST · client" label, phase + countdown, `fetchMeetings`, `saveOutcome`, `moveStage`.
+- `components/meetings/` — `meeting-editor.tsx` (book/edit, inline or in a slide-over), `meeting-item.tsx` (row: countdown, Join, outcome, stage), `use-meetings.ts` (state + actions), `meetings-today.tsx` (Home card), `meetings-board.tsx` + `meetings-section.tsx` (`/meetings`). `components/leads/lead-meetings.tsx` (lead panel).
+- `components/app-shell.tsx` — mobile bottom nav: Home, Leads, Schedule, Money + **More** (Meetings).
 - Removed (replaced by the Command Center): old Deen card, Work counters card, Follow-ups today card.
 
 ## Next
 
-Step E — Meetings (book from a lead, IST + client time, today's meetings on the Command Center, outcome buttons).
+Step F — Push notifications (morning brief, follow-ups due, meeting reminder 30 min before, evening recap).

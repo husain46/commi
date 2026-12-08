@@ -26,6 +26,7 @@ import {
   type LeadStatus,
 } from "@/lib/leads";
 import { LinkIcon, MailIcon, PhoneIcon, WhatsAppIcon } from "./lead-icons";
+import { LeadMeetings } from "./lead-meetings";
 import { LeadFollowUp, type LogFn } from "./lead-timeline";
 import { TemplateSender } from "./template-sender";
 import type { Activity, ActivityType } from "@/lib/activity";
@@ -167,6 +168,13 @@ export function LeadPanel({
     const res = await onLog(type, null);
     if (res.activity) setLastLogged(res.activity);
   }
+
+  // Meeting outcome → logged on the timeline too.
+  const logFromMeeting: LogFn = async (type, note) => {
+    const res = await onLog(type, note);
+    if (res.activity) setLastLogged(res.activity);
+    return res;
+  };
 
   async function sendTemplate(type: ActivityType, note: string) {
     const res = await onSendTemplate(type, note);
@@ -338,6 +346,9 @@ export function LeadPanel({
                 newActivity={lastLogged}
               />
             )}
+
+            {/* ---------- Meetings (book, outcome, move stage) ---------- */}
+            {lead && <LeadMeetings lead={lead} today={today} onLog={logFromMeeting} onMove={(s) => onMove(s)} />}
 
             {/* ---------- Business ---------- */}
             <Section title="Business">

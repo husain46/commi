@@ -1,12 +1,13 @@
 import { connection } from "next/server";
 import { cache } from "react";
 import type { ActivityType } from "@/lib/activity";
-import { todayISO } from "@/lib/date";
+import { addDays, todayISO } from "@/lib/date";
 import { loadDay } from "@/lib/day-server";
 import { loadRates } from "@/lib/fx";
 import { loadMonthGoal } from "@/lib/goals";
 import { MESSAGE_TYPES, OUTREACH_TYPES, isDue, startOfDayISO } from "@/lib/home";
 import { LEAD_COLUMNS, type Lead } from "@/lib/leads";
+import { fetchMeetings } from "@/lib/meetings";
 import { DEFAULT_SETTINGS, PAYMENT_COLUMNS, monthOf, type Payment } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
 import { TEMPLATE_COLUMNS, type Template } from "@/lib/templates";
@@ -22,7 +23,7 @@ export const loadHome = cache(async () => {
   const claims = await supabase.auth.getClaims();
   const userId = claims.data?.claims.sub ?? "";
 
-  const [settings, work, day, leads, payments, todayActs, templates, fx, monthGoal] = await Promise.all([
+  const [settings, work, day, leads, payments, todayActs, templates, fx, monthGoal, meetings] = await Promise.all([
     supabase
       .from("settings")
       .select("monthly_goal_inr, target_whatsapps, target_calls, target_emails")
@@ -35,6 +36,8 @@ export const loadHome = cache(async () => {
     supabase.from("message_templates").select(TEMPLATE_COLUMNS).order("created_at", { ascending: true }),
     loadRates(supabase, userId),
     loadMonthGoal(supabase, monthOf(today)),
+    // Today's meetings + the last week's (for any still waiting for an outcome).
+    fetchMeetings(supabase, startOfDayISO(addDays(today, -7)), startOfDayISO(addDays(today, 1))),
   ]);
 
   const s = settings.data;
@@ -86,6 +89,7 @@ export const loadHome = cache(async () => {
     moves: allLeads.filter((l) => isDue(l, today)),
     payments: ((payments.data ?? []) as Payment[]).map((p) => ({ ...p, amount: Number(p.amount) })),
     templates: (templates.data ?? []) as Template[],
+    meetings: meetings.meetings,
   };
 });
 
