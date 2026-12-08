@@ -80,3 +80,21 @@ export function CalendarIcon({ className = "h-3.5 w-3.5" }: IconProps) {
     </svg>
   );
 }
+
+export function LogIcon({ className = "h-4 w-4" }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M5 4.5h10l4 4v11H5z" />
+      <path d="M9 12h6M9 15.5h4" />
+    </svg>
+  );
+}
+
+export function ReplyIcon({ className = "h-4 w-4" }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M10 8L5 12.5l5 4.5" />
+      <path d="M5.5 12.5H14a5 5 0 0 1 5 5v1" />
+    </svg>
+  );
+}

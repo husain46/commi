@@ -1,6 +1,13 @@
 "use client";
 
 import { motion } from "framer-motion";
+import {
+  followUpCountLabel,
+  lastContactLabel,
+  leadBadge,
+  suggestLost,
+  type ActivityType,
+} from "@/lib/activity";
 import { daysBetween } from "@/lib/date";
 import {
   STATUSES,
@@ -11,13 +18,16 @@ import {
   type Lead,
   type LeadStatus,
 } from "@/lib/leads";
-import { CalendarIcon, MailIcon, PhoneIcon, WhatsAppIcon } from "./lead-icons";
+import { LeadBadgeChip } from "./lead-badge";
+import { CalendarIcon, LogIcon, MailIcon, PhoneIcon, WhatsAppIcon } from "./lead-icons";
 
 type Props = {
   lead: Lead;
   today: string;
   onOpen: () => void;
   onMove: (status: LeadStatus) => void;
+  onContact: (type: ActivityType) => void; // WhatsApp / Call / Email tapped → auto-log
+  onLog: () => void; // open the panel's log box
   // Desktop drag + drop (native HTML drag, no library).
   draggable?: boolean;
   dragging?: boolean;
@@ -33,6 +43,8 @@ export function LeadCard({
   today,
   onOpen,
   onMove,
+  onContact,
+  onLog,
   draggable,
   dragging,
   onDragStart,
@@ -43,6 +55,10 @@ export function LeadCard({
   const place = [lead.doctor_name, lead.city].filter(Boolean).join(" · ");
   const followUp = lead.status === "won" || lead.status === "lost" ? null : lead.next_follow_up;
   const quote = quoteSummary(lead);
+  const badge = leadBadge(lead, today);
+  const overdueDays = followUp ? daysBetween(followUp, today) : 0;
+  const contact = [lastContactLabel(lead), followUpCountLabel(lead)].filter(Boolean).join(" · ");
+  const hot = lead.temperature === "hot" && lead.status !== "won" && lead.status !== "lost";
 
   return (
     <motion.div
@@ -75,9 +91,18 @@ export function LeadCard({
             </span>
           </span>
           {place && <span className="mt-1 block truncate text-xs text-muted">{place}</span>}
-          {(followUp || quote) && (
+          <span className="mt-1.5 block truncate text-xs text-muted/80">{contact || "Not contacted yet"}</span>
+          {(badge || followUp || quote || hot) && (
             <span className="mt-2.5 flex flex-wrap gap-1.5">
-              {followUp && <FollowUpChip date={followUp} today={today} />}
+              {badge && (
+                <LeadBadgeChip badge={badge} detail={badge === "overdue" ? `${overdueDays}d` : undefined} />
+              )}
+              {hot && (
+                <span className="inline-flex items-center rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-medium text-accent-soft">
+                  Hot
+                </span>
+              )}
+              {followUp && badge !== "overdue" && <FollowUpChip date={followUp} today={today} />}
               {quote && (
                 <span className="inline-flex items-center rounded-full bg-chiffon/[0.07] px-2 py-0.5 text-[11px] font-medium tabular-nums text-chiffon/90">
                   {quote}
@@ -87,22 +112,59 @@ export function LeadCard({
           )}
         </button>
 
+        {suggestLost(lead) && (
+          <div className="px-2 pb-1">
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.97 }}
+              onClick={() => onMove("lost")}
+              className="flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-dashed border-line px-3 text-left text-xs text-muted transition-colors hover:border-accent/50 hover:text-ink"
+            >
+              <span className="truncate">Cold · no reply after 3</span>
+              <span className="shrink-0 font-semibold text-accent-soft">Move to Lost?</span>
+            </motion.button>
+          </div>
+        )}
+
         <div className="flex items-center gap-1 px-2 pb-2">
           {lead.phone && (
-            <QuickLink href={whatsappLink(lead.phone, lead.country)} label={`WhatsApp ${lead.clinic_name}`} external>
+            <QuickLink
+              href={whatsappLink(lead.phone, lead.country)}
+              label={`WhatsApp ${lead.clinic_name}`}
+              onClick={() => onContact("whatsapp")}
+              external
+            >
               <WhatsAppIcon />
             </QuickLink>
           )}
           {lead.phone && (
-            <QuickLink href={telLink(lead.phone, lead.country)} label={`Call ${lead.clinic_name}`}>
+            <QuickLink
+              href={telLink(lead.phone, lead.country)}
+              label={`Call ${lead.clinic_name}`}
+              onClick={() => onContact("call")}
+            >
               <PhoneIcon />
             </QuickLink>
           )}
           {lead.email && (
-            <QuickLink href={mailLink(lead.email)} label={`Email ${lead.clinic_name}`}>
+            <QuickLink
+              href={mailLink(lead.email)}
+              label={`Email ${lead.clinic_name}`}
+              onClick={() => onContact("email")}
+            >
               <MailIcon />
             </QuickLink>
           )}
+          <motion.button
+            type="button"
+            onClick={onLog}
+            aria-label={`Log activity for ${lead.clinic_name}`}
+            title="Log something"
+            whileTap={{ scale: 0.88 }}
+            className="grid h-10 w-10 place-items-center rounded-lg text-muted transition-colors hover:bg-base hover:text-chiffon lg:h-8 lg:w-8"
+          >
+            <LogIcon />
+          </motion.button>
           {showMove && (
             <label className="ml-auto">
               <span className="sr-only">Move {lead.clinic_name} to</span>
@@ -129,16 +191,19 @@ function QuickLink({
   href,
   label,
   external,
+  onClick,
   children,
 }: {
   href: string;
   label: string;
   external?: boolean;
+  onClick?: () => void;
   children: React.ReactNode;
 }) {
   return (
     <motion.a
       href={href}
+      onClick={onClick}
       aria-label={label}
       title={label}
       whileTap={{ scale: 0.88 }}

@@ -36,14 +36,30 @@ export type Lead = {
   billing_name: string | null; // legal / business name on the invoice
   billing_address: string | null;
   tax_id: string | null; // GSTIN (India) or EIN / tax ID (US)
+  // Deal + follow-up tracking (step 7)
+  deal_value: number | null;
+  currency: Currency; // currency of deal_value (kept in step with quote_currency)
+  temperature: Temperature;
+  last_contacted_at: string | null; // timestamptz
+  last_contact_type: string | null; // an ActivityType
+  follow_up_count: number; // follow-ups sent since their last reply
+  waiting_on: WaitingOn | null;
 };
 
-// The editable fields (everything except id + created_at).
-export type LeadInput = Omit<Lead, "id" | "created_at">;
+export type Temperature = "hot" | "warm" | "cold";
+export type WaitingOn = "me" | "them";
+
+// Fields only the activity log changes (never sent by the edit form).
+type Tracking = "last_contacted_at" | "last_contact_type" | "follow_up_count" | "waiting_on" | "temperature";
+// Saved in the database now, editable from the form in step B.
+type Later = "deal_value" | "currency";
+
+// The editable fields (everything except id, created_at and the tracking fields).
+export type LeadInput = Omit<Lead, "id" | "created_at" | Tracking | Later>;
 
 // One string literal (not joined with +) so Supabase can read the column list.
 export const LEAD_COLUMNS =
-  "id, clinic_name, doctor_name, phone, email, city, country, status, next_follow_up, notes, created_at, demo_url, quote_amount, quote_currency, care_plan_monthly, quote_details, billing_name, billing_address, tax_id";
+  "id, clinic_name, doctor_name, phone, email, city, country, status, next_follow_up, notes, created_at, demo_url, quote_amount, quote_currency, care_plan_monthly, quote_details, billing_name, billing_address, tax_id, deal_value, currency, temperature, last_contacted_at, last_contact_type, follow_up_count, waiting_on";
 
 // "₹25,000 + ₹2,000/mo" — null when nothing is quoted yet.
 export function quoteSummary(lead: Pick<Lead, "quote_amount" | "care_plan_monthly" | "quote_currency">) {
@@ -65,8 +81,11 @@ export function statusLabel(s: LeadStatus) {
   return STATUSES.find((x) => x.key === s)?.label ?? s;
 }
 
-// Soonest follow-up first (no date goes last), then newest.
+// "Your move" first, then soonest follow-up (no date goes last), then newest.
 export function sortLeads(a: Lead, b: Lead) {
+  const am = a.waiting_on === "me" ? 0 : 1;
+  const bm = b.waiting_on === "me" ? 0 : 1;
+  if (am !== bm) return am - bm;
   if (a.next_follow_up !== b.next_follow_up) {
     if (!a.next_follow_up) return 1;
     if (!b.next_follow_up) return -1;

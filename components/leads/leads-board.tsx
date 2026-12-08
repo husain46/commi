@@ -14,6 +14,7 @@ import {
   type LeadInput,
   type LeadStatus,
 } from "@/lib/leads";
+import { isRepeatTap, logActivity, type Activity, type ActivityType } from "@/lib/activity";
 import { createClient } from "@/lib/supabase/client";
 import { LeadCard } from "./lead-card";
 import { PlusIcon, SearchIcon } from "./lead-icons";
@@ -27,7 +28,8 @@ type Props = {
 };
 
 type CountryFilter = "all" | Country;
-type PanelState = { id: string | null; status: LeadStatus } | null; // id null → new lead
+// id null → new lead; logOpen → jump straight to the "Log something" box.
+type PanelState = { id: string | null; status: LeadStatus; logOpen?: boolean } | null;
 
 const FILTERS: { key: CountryFilter; label: string }[] = [
   { key: "all", label: "All" },
@@ -116,6 +118,27 @@ export function LeadsBoard({ userId, today, initial, loadError }: Props) {
     }
   }
 
+  // WhatsApp / Call / Email tapped, "They replied", or something logged by hand.
+  async function log(
+    id: string,
+    type: ActivityType,
+    note: string | null = null,
+  ): Promise<{ activity: Activity | null; error: string | null }> {
+    const before = leads.find((l) => l.id === id);
+    if (!before) return { activity: null, error: null };
+    // Tapping the same contact button twice in a row only counts once.
+    if (!note && isRepeatTap(before, type)) return { activity: null, error: null };
+    setError(null);
+    const res = await logActivity(supabase, before, type, note);
+    if ("error" in res) {
+      setError(res.error);
+      return { activity: null, error: res.error };
+    }
+    setLeads((ls) => ls.map((l) => (l.id === id ? res.lead : l)));
+    if (res.lead.status !== before.status) setTab(res.lead.status);
+    return { activity: res.activity, error: null };
+  }
+
   async function save(input: LeadInput): Promise<string | null> {
     if (!panel) return null;
     if (panel.id) {
@@ -173,7 +196,7 @@ export function LeadsBoard({ userId, today, initial, loadError }: Props) {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search clinic or city"
+              placeholder="Search business or city"
               className="h-11 w-full rounded-xl border border-line bg-card pl-10 pr-4 text-[15px] text-ink outline-none transition placeholder:text-muted/50 focus:border-accent focus:ring-4 focus:ring-accent/15"
             />
           </label>
@@ -258,6 +281,8 @@ export function LeadsBoard({ userId, today, initial, loadError }: Props) {
                     today={today}
                     onOpen={() => setPanel({ id: lead.id, status: lead.status })}
                     onMove={(s) => move(lead.id, s)}
+                    onContact={(type) => void log(lead.id, type)}
+                    onLog={() => setPanel({ id: lead.id, status: lead.status, logOpen: true })}
                     showMove
                   />
                 ))}
@@ -319,6 +344,8 @@ export function LeadsBoard({ userId, today, initial, loadError }: Props) {
                             today={today}
                             onOpen={() => setPanel({ id: lead.id, status: lead.status })}
                             onMove={(st) => move(lead.id, st)}
+                            onContact={(type) => void log(lead.id, type)}
+                            onLog={() => setPanel({ id: lead.id, status: lead.status, logOpen: true })}
                             draggable
                             dragging={dragId === lead.id}
                             onDragStart={() => setDragId(lead.id)}
@@ -354,9 +381,12 @@ export function LeadsBoard({ userId, today, initial, loadError }: Props) {
             lead={panelLead}
             defaultStatus={panel.status}
             today={today}
+            logOpen={panel.logOpen ?? false}
             onClose={closePanel}
             onSave={save}
             onDelete={remove}
+            onLog={(type, note) => log(panel.id!, type, note)}
+            onMove={(s) => panel.id && move(panel.id, s)}
           />
         )}
       </AnimatePresence>

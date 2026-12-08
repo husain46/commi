@@ -19,6 +19,8 @@ import {
   type LeadStatus,
 } from "@/lib/leads";
 import { LinkIcon, MailIcon, PhoneIcon, WhatsAppIcon } from "./lead-icons";
+import { LeadFollowUp, type LogFn } from "./lead-timeline";
+import type { Activity, ActivityType } from "@/lib/activity";
 
 type Props = {
   lead: Lead | null; // null → adding a new lead
@@ -27,6 +29,9 @@ type Props = {
   onClose: () => void;
   onSave: (input: LeadInput) => Promise<string | null>; // returns an error message or null
   onDelete: () => Promise<string | null>;
+  logOpen: boolean; // opened from a card's Log button
+  onLog: LogFn;
+  onMove: (status: LeadStatus) => void;
 };
 
 type Draft = Record<keyof LeadInput, string>;
@@ -58,8 +63,22 @@ function toDraft(lead: Lead | null, status: LeadStatus): Draft {
 }
 
 // Slide-over panel to add or edit a lead: contact, pipeline, quote and billing.
-export function LeadPanel({ lead, defaultStatus, today, onClose, onSave, onDelete }: Props) {
+export function LeadPanel({ lead, defaultStatus, today, onClose, onSave, onDelete, logOpen, onLog, onMove }: Props) {
   const [draft, setDraft] = useState<Draft>(() => toDraft(lead, defaultStatus));
+  const [lastLogged, setLastLogged] = useState<Activity | null>(null);
+
+  // Logging sets the next follow-up (and can move the stage) — keep the form in step
+  // so Save doesn't put the old values back.
+  const [synced, setSynced] = useState({ f: lead?.next_follow_up ?? null, s: lead?.status });
+  if (lead && (lead.next_follow_up !== synced.f || lead.status !== synced.s)) {
+    setSynced({ f: lead.next_follow_up, s: lead.status });
+    setDraft((d) => ({ ...d, next_follow_up: lead.next_follow_up ?? "", status: lead.status }));
+  }
+
+  async function contact(type: ActivityType) {
+    const res = await onLog(type, null);
+    if (res.activity) setLastLogged(res.activity);
+  }
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -156,13 +175,22 @@ export function LeadPanel({ lead, defaultStatus, today, onClose, onSave, onDelet
           <div className="min-h-0 flex-1 space-y-7 overflow-y-auto px-5 py-5">
             {lead && (lead.phone || lead.email || lead.demo_url) && (
               <div className={`grid gap-2 ${lead.demo_url ? "grid-cols-4" : "grid-cols-3"}`}>
-                <ActionButton href={lead.phone ? whatsappLink(lead.phone, lead.country) : null} external label="WhatsApp">
+                <ActionButton
+                  href={lead.phone ? whatsappLink(lead.phone, lead.country) : null}
+                  external
+                  label="WhatsApp"
+                  onClick={() => contact("whatsapp")}
+                >
                   <WhatsAppIcon className="h-5 w-5" />
                 </ActionButton>
-                <ActionButton href={lead.phone ? telLink(lead.phone, lead.country) : null} label="Call">
+                <ActionButton
+                  href={lead.phone ? telLink(lead.phone, lead.country) : null}
+                  label="Call"
+                  onClick={() => contact("call")}
+                >
                   <PhoneIcon className="h-5 w-5" />
                 </ActionButton>
-                <ActionButton href={lead.email ? mailLink(lead.email) : null} label="Email">
+                <ActionButton href={lead.email ? mailLink(lead.email) : null} label="Email" onClick={() => contact("email")}>
                   <MailIcon className="h-5 w-5" />
                 </ActionButton>
                 {lead.demo_url && (
@@ -173,9 +201,21 @@ export function LeadPanel({ lead, defaultStatus, today, onClose, onSave, onDelet
               </div>
             )}
 
-            {/* ---------- Clinic ---------- */}
-            <Section title="Clinic">
-              <Field label="Clinic name">
+            {/* ---------- Follow-up + timeline ---------- */}
+            {lead && (
+              <LeadFollowUp
+                lead={lead}
+                today={today}
+                logOpen={logOpen}
+                onLog={onLog}
+                onMove={onMove}
+                newActivity={lastLogged}
+              />
+            )}
+
+            {/* ---------- Business ---------- */}
+            <Section title="Business">
+              <Field label="Business name">
                 <input
                   required
                   autoFocus={!lead}
@@ -186,11 +226,11 @@ export function LeadPanel({ lead, defaultStatus, today, onClose, onSave, onDelet
                   className={inputClass}
                 />
               </Field>
-              <Field label="Doctor">
+              <Field label="Contact name">
                 <input
                   value={draft.doctor_name}
                   onChange={(e) => set("doctor_name")(e.target.value)}
-                  placeholder="Dr. Mehta"
+                  placeholder="Dr. Mehta / Sarah"
                   maxLength={120}
                   className={inputClass}
                 />
@@ -232,7 +272,7 @@ export function LeadPanel({ lead, defaultStatus, today, onClose, onSave, onDelet
                     inputMode="email"
                     value={draft.email}
                     onChange={(e) => set("email")(e.target.value)}
-                    placeholder="clinic@email.com"
+                    placeholder="hello@business.com"
                     maxLength={120}
                     className={inputClass}
                   />
@@ -335,7 +375,7 @@ export function LeadPanel({ lead, defaultStatus, today, onClose, onSave, onDelet
             </Section>
 
             {/* ---------- Quote ---------- */}
-            <Section title="Quote" note="What you quoted this clinic.">
+            <Section title="Quote" note="What you quoted this business.">
               <div className="grid grid-cols-[1fr_auto] gap-3">
                 <Field label="Website price">
                   <MoneyInput
@@ -443,11 +483,13 @@ function ActionButton({
   href,
   label,
   external,
+  onClick,
   children,
 }: {
   href: string | null;
   label: string;
   external?: boolean;
+  onClick?: () => void;
   children: React.ReactNode;
 }) {
   if (!href) {
@@ -461,6 +503,7 @@ function ActionButton({
   return (
     <motion.a
       href={href}
+      onClick={onClick}
       whileTap={{ scale: 0.95 }}
       {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
       className="flex h-14 flex-col items-center justify-center gap-1 rounded-xl border border-line bg-base/60 text-[11px] font-medium text-ink transition-colors hover:border-accent/60 hover:text-chiffon"

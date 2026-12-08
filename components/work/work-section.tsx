@@ -2,7 +2,7 @@ import { connection } from "next/server";
 import { todayISO } from "@/lib/date";
 import { createClient } from "@/lib/supabase/server";
 import { CountersCard, type Counts, type Targets } from "./counters-card";
-import { FollowUpsCard, type FollowUp } from "./follow-ups-card";
+import { FollowUpsCard, sortFollowUps, type FollowUp } from "./follow-ups-card";
 import { TasksCard, type Task } from "./tasks-card";
 
 const DEFAULT_TARGETS: Targets = { whatsapps: 20, calls: 10, emails: 20 };
@@ -26,8 +26,11 @@ export async function WorkSection() {
       .maybeSingle(),
     supabase
       .from("leads")
-      .select("id, clinic_name, doctor_name, city, country, status, next_follow_up")
-      .lte("next_follow_up", today)
+      .select(
+        "id, clinic_name, doctor_name, city, country, status, next_follow_up, waiting_on, last_contacted_at, last_contact_type, follow_up_count",
+      )
+      // Due today, overdue, or they replied (your move).
+      .or(`next_follow_up.lte.${today},waiting_on.eq.me`)
       .not("status", "in", "(won,lost)")
       .order("next_follow_up", { ascending: true })
       .limit(50),
@@ -54,7 +57,7 @@ export async function WorkSection() {
       <CountersCard userId={userId} today={today} targets={targets} initial={counts} />
       <FollowUpsCard
         today={today}
-        leads={(followUps.data ?? []) as FollowUp[]}
+        leads={sortFollowUps((followUps.data ?? []) as FollowUp[])}
         error={Boolean(followUps.error)}
       />
       <TasksCard
