@@ -54,7 +54,7 @@ export async function ActionSection() {
 
 export function ActionSkeleton() {
   return (
-    <div className="space-y-5">
+    <div aria-busy="true" aria-label="Loading" className="skeleton space-y-5">
       <div className="rounded-2xl border border-line bg-card p-5 md:p-6">
         <div className="h-5 w-32 rounded-full bg-line/80" />
         <div className="mt-5 grid grid-cols-3 gap-2">

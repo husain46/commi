@@ -21,6 +21,7 @@ import {
   type Settings,
 } from "@/lib/money";
 import { saveMonthGoal } from "@/lib/goals";
+import { GoalConfetti } from "@/components/goal-confetti";
 import { createClient } from "@/lib/supabase/client";
 import { IncomeChart } from "./income-chart";
 import { PaymentPanel } from "./payment-panel";
@@ -172,6 +173,7 @@ export function MoneyBoard({ userId, today, initialPayments, initialSettings, in
 
   return (
     <>
+      <GoalConfetti month={thisMonth} reached={goal > 0 && stats.earned >= goal} />
       <Stagger>
         <StaggerItem className="mb-5 flex items-center justify-between gap-3">
           <p className="text-sm font-medium text-muted">{monthLabel(thisMonth, true)}</p>

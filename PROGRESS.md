@@ -1,6 +1,6 @@
 # PROGRESS — what exists now
 
-Updated after each step of `FINAL-PLAN.md`. Last update: **Step G — Money + weekly review** (2026-12-08). Step F (push notifications) skipped for now.
+Updated after each step of `FINAL-PLAN.md`. Last update: **Step H — Final polish** (2026-12-08). Step F (push notifications) skipped for now.
 
 ## Done
 
@@ -15,6 +15,7 @@ Updated after each step of `FINAL-PLAN.md`. Last update: **Step G — Money + we
 | E | Meetings: book from a lead or `/meetings`, IST + client time, Meetings today on Home (countdown + Join), outcome → move stage |
 | F | **Skipped for now** (push notifications) |
 | G | `/review` weekly review (this week vs last week, ↑/↓, week arrows), CSV backup (.zip), `leads.won_at` |
+| H | Quick-add lead (floating + on phone, Ctrl+K / ⌘K on laptop), confetti on Won + monthly goal, pulsing skeletons, first-run empty states |
 
 ## Pages
 
@@ -55,6 +56,21 @@ Updated after each step of `FINAL-PLAN.md`. Last update: **Step G — Money + we
   - **Backup** card at the bottom.
 - **Backup** — "Download backup" (on `/review` and in Money → Settings) → `GET /api/backup` → `dopeorca-backup-YYYY-MM-DD.zip` with `leads.csv`, `activities.csv` (+ business name), `payments.csv`. All columns, UTF-8 (Excel-safe ₹), signed-in only. Zip written by `lib/backup.ts` (no library).
 - `/money` — income vs this month's goal (from `monthly_goals`; saving the goal in Settings saves it for this month too), payments (any currency, ≈ ₹ under foreign amounts), care plans, settings modal (goal, targets, **"Rates updated: <time>" + Refresh**, "Rates by ExchangeRate-API" credit). Manual USD/CAD rate fields removed.
+
+## Final polish (Step H)
+
+- **Quick-add lead** (`components/quick-add-lead.tsx`, mounted in the app shell on every page):
+  - Phone: red **+** floating above the bottom nav. Laptop: **Ctrl+K / ⌘K** anywhere, or "Quick add lead" in the sidebar.
+  - Business name → phone → country (searchable, remembers the last one used) → niche (past niches first) → **Enter**.
+  - Saved as **New**, currency from the country, **next follow-up = today** (first message shows in Today's Moves).
+  - After saving: "✓ Added X · Open →" and the form stays open for the next one. Esc closes.
+  - Also opened from empty states: Leads with no leads yet, and Today's Moves when nothing is due (`openQuickAdd()`).
+- **Confetti** (`lib/confetti.ts`, canvas, no library, off with reduce motion):
+  - On **Won**: drag / move on a card, stage changed in the lead panel, or after a meeting.
+  - On hitting the **monthly goal**: Home goal card or Money page, **once per month per device** (`components/goal-confetti.tsx`, localStorage).
+- **Loading**: every skeleton (Home cards, Deen, Leads, Schedule, Meetings, Money, Review) has a calm pulse and the same size as the real card → no layout jump.
+- Phone: room at the bottom for the + button, no tap delay / double-tap zoom on buttons and fields.
+- PWA unchanged: manifest `display: standalone`, icons + manifest open without login.
 
 ## Currency rates (`lib/fx.ts`)
 
@@ -122,9 +138,10 @@ Updated after each step of `FINAL-PLAN.md`. Last update: **Step G — Money + we
 - `components/meetings/` — `meeting-editor.tsx` (book/edit, inline or in a slide-over), `meeting-item.tsx` (row: countdown, Join, outcome, stage), `use-meetings.ts` (state + actions), `meetings-today.tsx` (Home card), `meetings-board.tsx` + `meetings-section.tsx` (`/meetings`). `components/leads/lead-meetings.tsx` (lead panel).
 - `lib/review.ts` — week start (Monday), ranges (same-days compare), `weekStats`, best niche. `lib/backup.ts` — CSV + tiny zip writer.
 - `components/review/` — `review-section.tsx` (server loader), `review-board.tsx` (card + tiles), `backup-button.tsx`. `app/api/backup/route.ts`.
-- `components/app-shell.tsx` — mobile bottom nav: Home, Leads, Schedule, Money + **More** (Meetings, Weekly review).
+- `components/app-shell.tsx` — mobile bottom nav: Home, Leads, Schedule, Money + **More** (Meetings, Weekly review). Quick-add (+ / Ctrl+K) lives here.
+- `components/quick-add-lead.tsx` — quick-add dialog, floating +, sidebar button, `openQuickAdd()`. `lib/confetti.ts` + `components/goal-confetti.tsx`.
 - Removed (replaced by the Command Center): old Deen card, Work counters card, Follow-ups today card.
 
 ## Next
 
-Step H — Final polish (quick-add lead, confetti, skeletons/empty states). Step F (push notifications) is still open.
+All steps A–H done except **Step F (push notifications)** — still open.

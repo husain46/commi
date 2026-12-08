@@ -22,6 +22,7 @@ export function SearchSelect({
   placeholder = "Search…",
   custom,
   compact,
+  dropUpOnPhone,
 }: {
   label: string;
   value: string;
@@ -30,6 +31,7 @@ export function SearchSelect({
   placeholder?: string;
   custom?: (query: string) => SearchOption | null;
   compact?: boolean; // narrow box → no hint on the button (still shown in the list)
+  dropUpOnPhone?: boolean; // list opens upwards on phones (box near the bottom of the screen)
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -122,7 +124,7 @@ export function SearchSelect({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4, transition: { duration: 0.1 } }}
             transition={{ duration: 0.15 }}
-            className="absolute right-0 z-30 mt-1.5 w-full min-w-64 overflow-hidden rounded-xl border border-line bg-card shadow-[0_16px_40px_-12px_rgba(0,0,0,0.8)]"
+            className={`absolute right-0 z-30 ${dropUpOnPhone ? "bottom-full mb-1.5 sm:bottom-auto sm:mb-0 sm:mt-1.5" : "mt-1.5"} w-full min-w-64 overflow-hidden rounded-xl border border-line bg-card shadow-[0_16px_40px_-12px_rgba(0,0,0,0.8)]`}
           >
             <div className="border-b border-line p-2">
               <input

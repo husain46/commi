@@ -87,7 +87,7 @@ export async function ReviewSection({ searchParams }: { searchParams: Promise<{ 
 
 export function ReviewSkeleton() {
   return (
-    <div className="rounded-2xl border border-line bg-card p-5 md:p-7">
+    <div aria-busy="true" aria-label="Loading" className="skeleton rounded-2xl border border-line bg-card p-5 md:p-7">
       <div className="flex items-center justify-between">
         <div className="h-5 w-40 rounded-full bg-line/80" />
         <div className="h-10 w-24 rounded-xl bg-line/50" />

@@ -55,7 +55,7 @@ export async function MoneySection() {
 
 export function MoneySkeleton() {
   return (
-    <div>
+    <div aria-busy="true" aria-label="Loading" className="skeleton">
       <div className="mb-5 flex items-center justify-between">
         <div className="h-4 w-32 rounded-full bg-line/70" />
         <div className="h-10 w-28 rounded-xl bg-line/50" />

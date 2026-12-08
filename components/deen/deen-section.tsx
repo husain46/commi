@@ -70,7 +70,7 @@ export async function DeenSection() {
 
 export function DeenSkeleton() {
   return (
-    <div className="@container rounded-2xl border border-line bg-card p-5 md:p-6">
+    <div aria-busy="true" aria-label="Loading" className="skeleton @container rounded-2xl border border-line bg-card p-5 md:p-6">
       <div className="flex items-center justify-between">
         <div className="h-5 w-20 rounded-full bg-line/80" />
         <div className="h-4 w-28 rounded-full bg-line/60" />

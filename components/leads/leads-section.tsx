@@ -35,7 +35,7 @@ export async function LeadsSection() {
 
 export function LeadsSkeleton() {
   return (
-    <div>
+    <div aria-busy="true" aria-label="Loading" className="skeleton">
       <div className="flex gap-3">
         <div className="h-11 flex-1 rounded-xl bg-line/50" />
         <div className="h-11 w-11 rounded-xl bg-line/40 sm:w-32" />

@@ -32,7 +32,7 @@ export async function ScheduleSection() {
 
 export function ScheduleSkeleton() {
   return (
-    <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
+    <div aria-busy="true" aria-label="Loading" className="skeleton grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
       <div className="rounded-2xl border border-line bg-card p-5 md:p-6">
         <div className="h-5 w-32 rounded-full bg-line/80" />
         <div className="mt-5 space-y-2">

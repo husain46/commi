@@ -1,6 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
+import { openQuickAdd } from "@/components/quick-add-lead";
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import { LeadBadgeChip } from "@/components/leads/lead-badge";
@@ -131,9 +132,19 @@ export function ActionBoard({ userId, today, targets, logged, extras: initialExt
         </div>
 
         {list.length === 0 ? (
-          <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mt-4 text-sm text-muted">
-            {done.size > 0 ? "All moves done. Go find new leads 🚀" : "Nothing due. Add new leads or message a cold one below."}
-          </motion.p>
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mt-4 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-muted">
+              {done.size > 0 ? "All moves done. Go find new leads 🚀" : "Nothing due. Add new leads or message a cold one below."}
+            </p>
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.95 }}
+              onClick={openQuickAdd}
+              className="h-10 shrink-0 rounded-xl border border-line px-4 text-sm font-medium text-chiffon transition-colors hover:border-accent/60"
+            >
+              + Add lead
+            </motion.button>
+          </motion.div>
         ) : (
           <ul className="mt-4 space-y-2">
             <AnimatePresence initial={false}>

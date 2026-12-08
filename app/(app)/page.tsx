@@ -38,7 +38,7 @@ export default function CommandCenterPage() {
     <>
       <PageHeader
         eyebrow={
-          <Suspense fallback={<span className="inline-block h-4 w-40 rounded-full bg-line/70" />}>
+          <Suspense fallback={<span className="skeleton inline-block h-4 w-40 rounded-full bg-line/70" />}>
             <TodayDate />
           </Suspense>
         }

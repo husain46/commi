@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Logo } from "./logo";
 import { LogoutButton } from "./logout-button";
+import { QuickAddButton, QuickAddLead } from "./quick-add-lead";
 import { LeadsIcon, MeetingsIcon, MoneyIcon, MoreIcon, ReviewIcon, ScheduleIcon, TodayIcon } from "./nav-icons";
 
 const NAV = [
@@ -71,6 +72,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
 
+        <div className="mt-8">
+          <QuickAddButton />
+        </div>
+
         <div className="mt-auto border-t border-line pt-4">
           <LogoutButton />
         </div>
@@ -85,9 +90,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </header>
 
       {/* ---------- Page ---------- */}
-      <main className="min-w-0 flex-1 px-5 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-6 md:px-10 md:pb-12 md:pt-10">
+      <main className="min-w-0 flex-1 px-5 pb-[calc(9.5rem+env(safe-area-inset-bottom))] pt-6 md:px-10 md:pb-12 md:pt-10">
         <div className="mx-auto w-full max-w-5xl">{children}</div>
       </main>
+
+      <QuickAddLead />
 
       {/* ---------- Mobile bottom nav ---------- */}
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-base/85 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur-xl md:hidden">

@@ -22,7 +22,9 @@ import {
 import { isRepeatTap, leadBadge, logActivity, type Activity, type ActivityType } from "@/lib/activity";
 import { formatCompactINR, type Rates } from "@/lib/money";
 import type { Template } from "@/lib/templates";
+import { confetti } from "@/lib/confetti";
 import { createClient } from "@/lib/supabase/client";
+import { openQuickAdd } from "@/components/quick-add-lead";
 import { LeadCard } from "./lead-card";
 import { CloseIcon, PlusIcon, SearchIcon, WhatsAppIcon } from "./lead-icons";
 import { LeadPanel } from "./lead-panel";
@@ -181,6 +183,7 @@ export function LeadsBoard({ userId, today, initial, templates: initialTemplates
     }
     setError(null);
     const patch = { status, ...extra };
+    if (status === "won") confetti();
     setLeads((ls) => ls.map((l) => (l.id === id ? { ...l, ...patch } : l)));
     const { error } = await supabase.from("leads").update(patch).eq("id", id);
     if (error) {
@@ -235,6 +238,7 @@ export function LeadsBoard({ userId, today, initial, templates: initialTemplates
         }
       }
       setLeads((ls) => ls.map((l) => (l.id === panel.id ? saved : l)));
+      if (before && before.status !== "won" && saved.status === "won") confetti();
     } else {
       const { data, error } = await supabase
         .from("leads")
@@ -243,6 +247,7 @@ export function LeadsBoard({ userId, today, initial, templates: initialTemplates
         .single();
       if (error || !data) return "Couldn't add the lead — check your connection.";
       setLeads((ls) => [data as Lead, ...ls]);
+      if (input.status === "won") confetti();
     }
     setTab(input.status);
     closePanel();
@@ -430,6 +435,27 @@ export function LeadsBoard({ userId, today, initial, templates: initialTemplates
           )}
         </AnimatePresence>
 
+        {/* ---------- First run: no leads at all ---------- */}
+        {leads.length === 0 && !loadError && (
+          <StaggerItem className="mt-5">
+            <div className="rounded-2xl border border-dashed border-line bg-card/60 px-5 py-8 text-center">
+              <p className="text-base font-semibold text-ink">No leads yet</p>
+              <p className="mx-auto mt-1.5 max-w-sm text-sm text-muted">
+                Add your first one in 10 seconds — name, phone, country, niche. Its first message shows up in Today&apos;s Moves.
+              </p>
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.95 }}
+                onClick={openQuickAdd}
+                className="mt-5 inline-flex h-11 items-center gap-2 rounded-xl bg-accent px-5 text-sm font-semibold text-chiffon transition-colors hover:bg-accent-soft"
+              >
+                <PlusIcon />
+                Quick add lead
+              </motion.button>
+            </div>
+          </StaggerItem>
+        )}
+
         {/* ---------- Mobile / tablet: status tabs + list ---------- */}
         <StaggerItem className="mt-4 lg:hidden">
           <div className="-mx-5 overflow-x-auto px-5 [scrollbar-width:none]">
@@ -468,7 +494,7 @@ export function LeadsBoard({ userId, today, initial, templates: initialTemplates
                   <LeadCard key={lead.id} view="list" {...cardProps(lead)} showMove />
                 ))}
               </AnimatePresence>
-              {byStatus[tab].length === 0 && (
+              {byStatus[tab].length === 0 && leads.length > 0 && (
                 <EmptyNote>
                   {filtering ? "No matches here." : `No leads in ${statusLabel(tab)} yet.`}
                 </EmptyNote>

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { GoalConfetti } from "@/components/goal-confetti";
 import { daysBetween } from "@/lib/date";
 import { averageDealINR, daysInMonth, daysSilent, goneCold, pipelineByStage } from "@/lib/home";
 import { countryInfo, leadValue, leadValueINR, statusLabel } from "@/lib/leads";
@@ -25,6 +26,7 @@ export async function GoalSection() {
 
   return (
     <section className={card}>
+      <GoalConfetti month={month} reached={reached} />
       <div className="flex items-baseline justify-between gap-3">
         <h2 className={title}>Goal · {monthLabel(month, true).split(" ")[0]}</h2>
         <span className="text-sm tabular-nums text-muted">
@@ -250,7 +252,7 @@ function Row({
 
 export function CardSkeleton({ rows = 2, tall }: { rows?: number; tall?: boolean }) {
   return (
-    <div className={card}>
+    <div aria-busy="true" aria-label="Loading" className={`skeleton ${card}`}>
       <div className="flex items-center justify-between">
         <div className="h-5 w-28 rounded-full bg-line/80" />
         <div className="h-4 w-14 rounded-full bg-line/60" />

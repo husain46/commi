@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { Lead, LeadStatus } from "@/lib/leads";
+import { confetti } from "@/lib/confetti";
 import { moveStage, saveOutcome, sortMeetings, type Meeting, type MeetingOutcome } from "@/lib/meetings";
 import { createClient } from "@/lib/supabase/client";
 
@@ -47,6 +48,7 @@ export function useMeetings(initialMeetings: Meeting[], initialLeads: Lead[]) {
       return false;
     }
     putLead(res.lead);
+    if (s === "won" && lead.status !== "won") confetti();
     return true;
   }
 

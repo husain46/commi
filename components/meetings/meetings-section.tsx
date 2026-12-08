@@ -31,7 +31,7 @@ export async function MeetingsSection() {
 
 export function MeetingsSkeleton() {
   return (
-    <div>
+    <div aria-busy="true" aria-label="Loading" className="skeleton">
       <div className="mb-5 flex items-center justify-between">
         <div className="h-4 w-24 rounded-full bg-line/60" />
         <div className="h-11 w-40 rounded-xl bg-line/60" />
