@@ -2,19 +2,21 @@
 
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
-import { Field, MoneyInput, Section, Segmented, areaClass, inputClass, parseMoney } from "@/components/ui/form";
-import { CURRENCIES, CURRENCY_SYMBOL, formatMoney } from "@/lib/money";
+import { Field, MoneyInput, Section, areaClass, inputClass, parseMoney } from "@/components/ui/form";
+import { SearchSelect } from "@/components/ui/search-select";
+import { COUNTRY_OPTIONS, CURRENCY_OPTIONS, customCurrency } from "@/lib/countries";
+import { currencySymbol, formatMoney, inrHint, type Rates } from "@/lib/money";
 import type { Template } from "@/lib/templates";
 import { PanelFooter, PanelHeader, SlideOver } from "@/components/ui/slide-over";
 import { addDays } from "@/lib/date";
 import {
-  COUNTRIES,
   LOST_REASONS,
   STATUSES,
   countryInfo,
   mailLink,
   normalizeUrl,
   quoteSummary,
+  quoteSummaryINR,
   telLink,
   whatsappLink,
   type Country,
@@ -43,6 +45,7 @@ type Props = {
   onManageTemplates: () => void;
   niches: string[]; // suggestions (past niches first)
   sources: string[];
+  rates: Rates; // live ₹ rates, for the "≈ ₹…" hints
 };
 
 type Draft = Record<keyof LeadInput, string>;
@@ -79,11 +82,30 @@ function toDraft(lead: Lead | null, status: LeadStatus): Draft {
   };
 }
 
-const TAX_LABEL: Record<Country, { label: string; placeholder: string }> = {
+const TAX_LABEL: Record<string, { label: string; placeholder: string }> = {
   IN: { label: "GSTIN", placeholder: "27ABCDE1234F1Z5 (optional)" },
   US: { label: "Tax ID / EIN", placeholder: "12-3456789 (optional)" },
   CA: { label: "GST/HST or BN", placeholder: "123456789 RT0001 (optional)" },
+  GB: { label: "VAT number", placeholder: "GB123456789 (optional)" },
+  AE: { label: "TRN", placeholder: "100123456700003 (optional)" },
+  AU: { label: "ABN", placeholder: "51 824 753 556 (optional)" },
 };
+const OTHER_TAX = { label: "Tax ID / VAT", placeholder: "Optional" };
+
+const CITY_PLACEHOLDER: Record<string, string> = {
+  IN: "Mumbai",
+  US: "Austin",
+  CA: "Toronto",
+  GB: "London",
+  AE: "Dubai",
+  AU: "Sydney",
+};
+
+// Small grey "≈ ₹1,22,000" under a foreign amount.
+function Hint({ text }: { text: string | null }) {
+  if (!text) return null;
+  return <span className="mt-1 block text-xs tabular-nums text-muted">{text}</span>;
+}
 
 // Slide-over panel to add or edit a lead: contact, pipeline, proposal and billing.
 export function LeadPanel({
@@ -101,6 +123,7 @@ export function LeadPanel({
   onManageTemplates,
   niches,
   sources,
+  rates,
 }: Props) {
   const [draft, setDraft] = useState<Draft>(() => toDraft(lead, defaultStatus));
   const [lastLogged, setLastLogged] = useState<Activity | null>(null);
@@ -216,13 +239,9 @@ export function LeadPanel({
     if (err) setError(err);
   }
 
-  // Switching country also switches the currency, until a price is typed.
+  // Picking a country also picks its currency (can still be changed after).
   function pickCountry(c: Country) {
-    setDraft((d) => ({
-      ...d,
-      country: c,
-      quote_currency: d.quote_amount || d.care_plan_monthly || d.deal_value ? d.quote_currency : countryInfo(c).currency,
-    }));
+    setDraft((d) => ({ ...d, country: c, quote_currency: countryInfo(c).currency }));
   }
 
   // Picking Proposal sent dates it today (if no date yet).
@@ -242,12 +261,20 @@ export function LeadPanel({
   ];
   const country = draft.country as Country;
   const currency = draft.quote_currency as Currency;
-  const symbol = CURRENCY_SYMBOL[currency];
-  const tax = TAX_LABEL[country];
-  const summary = moneyError
-    ? null
-    : quoteSummary({ quote_amount: quoteAmount, care_plan_monthly: carePlan, quote_currency: currency });
+  const symbol = currencySymbol(currency);
+  const tax = TAX_LABEL[country] ?? OTHER_TAX;
+  const quoted = { quote_amount: quoteAmount, care_plan_monthly: carePlan, quote_currency: currency };
+  const summary = moneyError ? null : quoteSummary(quoted);
+  const summaryINR = moneyError ? null : quoteSummaryINR(quoted, rates);
+  const hint = (n: number | null, suffix = "") => (moneyError ? null : inrHint(n, currency, rates, suffix));
   const demoHref = normalizeUrl(draft.demo_url);
+  const dial = countryInfo(country).dial;
+
+  const headerLine = summary
+    ? { main: `Proposal · ${summary}`, inr: summaryINR }
+    : dealValue && !moneyError
+      ? { main: `Deal · ${formatMoney(dealValue, currency)}`, inr: hint(dealValue) }
+      : null;
 
   return (
     <SlideOver label={lead ? `Edit ${lead.clinic_name}` : "Add lead"} onClose={onClose} wide>
@@ -255,11 +282,12 @@ export function LeadPanel({
           <PanelHeader
             title={lead ? "Edit lead" : "New lead"}
             subtitle={
-              summary
-                ? `Proposal · ${summary}`
-                : dealValue && !moneyError
-                  ? `Deal · ${formatMoney(dealValue, currency)}`
-                  : undefined
+              headerLine ? (
+                <>
+                  {headerLine.main}
+                  {headerLine.inr && <span className="ml-1.5 font-normal text-muted">{headerLine.inr}</span>}
+                </>
+              ) : undefined
             }
             onClose={onClose}
           />
@@ -366,19 +394,19 @@ export function LeadPanel({
                 ))}
               </datalist>
               <Field label="Country" group>
-                <Segmented
-                  id="panel-country"
-                  full
-                  options={COUNTRIES.map((c) => ({ value: c.key, label: `${c.flag} ${c.label}` }))}
+                <SearchSelect
+                  label="Country"
                   value={country}
+                  options={COUNTRY_OPTIONS}
                   onChange={pickCountry}
+                  placeholder="Search country…"
                 />
               </Field>
               <Field label="City">
                 <input
                   value={draft.city}
                   onChange={(e) => set("city")(e.target.value)}
-                  placeholder={country === "IN" ? "Mumbai" : country === "US" ? "Austin" : "Toronto"}
+                  placeholder={CITY_PLACEHOLDER[country] ?? "City"}
                   maxLength={80}
                   className={inputClass}
                 />
@@ -390,7 +418,9 @@ export function LeadPanel({
                     inputMode="tel"
                     value={draft.phone}
                     onChange={(e) => set("phone")(e.target.value)}
-                    placeholder={country === "IN" ? "98200 12345" : "(555) 123-4567"}
+                    placeholder={
+                      country === "IN" ? "98200 12345" : dial === "1" ? "(555) 123-4567" : dial ? `+${dial} …` : "+ country code"
+                    }
                     maxLength={30}
                     className={inputClass}
                   />
@@ -478,7 +508,7 @@ export function LeadPanel({
                 )}
               </AnimatePresence>
 
-              <div className="grid grid-cols-[1fr_auto] gap-3">
+              <div className="grid grid-cols-[1fr_8.5rem] gap-3">
                 <Field label="Deal value (estimate)">
                   <MoneyInput
                     symbol={symbol}
@@ -486,13 +516,17 @@ export function LeadPanel({
                     onChange={set("deal_value")}
                     placeholder={currency === "INR" ? "25,000" : "1,500"}
                   />
+                  <Hint text={hint(dealValue)} />
                 </Field>
                 <Field label="Currency" group>
-                  <Segmented
-                    id="panel-currency"
-                    options={CURRENCIES}
+                  <SearchSelect
+                    label="Currency"
                     value={currency}
+                    options={CURRENCY_OPTIONS}
                     onChange={(c) => set("quote_currency")(c)}
+                    placeholder="USD, euro…"
+                    custom={customCurrency}
+                    compact
                   />
                 </Field>
               </div>
@@ -573,6 +607,7 @@ export function LeadPanel({
                       onChange={set("quote_amount")}
                       placeholder={currency === "INR" ? "25,000" : "1,500"}
                     />
+                    <Hint text={hint(quoteAmount)} />
                   </Field>
                 </div>
                 <Field label="Care plan / month">
@@ -582,6 +617,7 @@ export function LeadPanel({
                     onChange={set("care_plan_monthly")}
                     placeholder={currency === "INR" ? "2,000" : "99"}
                   />
+                  <Hint text={hint(carePlan, "/mo")} />
                 </Field>
               </div>
               <Field label="Sent on" group>

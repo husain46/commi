@@ -195,13 +195,37 @@ create table if not exists public.message_templates (
 create index if not exists message_templates_user_idx on public.message_templates (user_id, created_at);
 
 -- =====================================================================
+-- Any country + live ₹ rates (supabase/migrations/003_any_country_fx.sql)
+-- =====================================================================
+
+-- Any country (ISO 2-letter) and any currency (ISO 3-letter) — replaces the IN/US/CA + INR/USD/CAD checks above.
+alter table public.leads drop constraint if exists leads_country_check;
+alter table public.leads add constraint leads_country_check check (country ~ '^[A-Z]{2}$');
+alter table public.leads drop constraint if exists leads_quote_currency_check;
+alter table public.leads add constraint leads_quote_currency_check check (quote_currency ~ '^[A-Z]{3}$');
+alter table public.leads drop constraint if exists leads_currency_check;
+alter table public.leads add constraint leads_currency_check check (currency ~ '^[A-Z]{3}$');
+alter table public.payments drop constraint if exists payments_currency_check;
+alter table public.payments add constraint payments_currency_check check (currency ~ '^[A-Z]{3}$');
+
+-- fx_rates — live rates (ExchangeRate-API), cached once a day. rate_to_inr = ₹ for 1 unit.
+-- settings.usd_to_inr / cad_to_inr are kept but no longer used.
+create table if not exists public.fx_rates (
+  user_id      uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  currency     text not null check (currency ~ '^[A-Z]{3}$'),
+  rate_to_inr  numeric not null check (rate_to_inr > 0),
+  updated_at   timestamptz not null default now(),
+  primary key (user_id, currency)
+);
+
+-- =====================================================================
 -- Row Level Security: only the owner can read/write their own rows
 -- =====================================================================
 do $$
 declare
   t text;
 begin
-  foreach t in array array['deen_log', 'daily_work', 'tasks', 'leads', 'payments', 'settings', 'activities', 'message_templates']
+  foreach t in array array['deen_log', 'daily_work', 'tasks', 'leads', 'payments', 'settings', 'activities', 'message_templates', 'fx_rates']
   loop
     execute format('alter table public.%I enable row level security', t);
     execute format('drop policy if exists "owner_all" on public.%I', t);

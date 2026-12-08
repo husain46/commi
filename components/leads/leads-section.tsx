@@ -1,36 +1,33 @@
 import { connection } from "next/server";
 import { todayISO } from "@/lib/date";
 import { LEAD_COLUMNS, type Lead } from "@/lib/leads";
-import { DEFAULT_SETTINGS } from "@/lib/money";
+import { loadRates } from "@/lib/fx";
 import { TEMPLATE_COLUMNS, type Template } from "@/lib/templates";
 import { createClient } from "@/lib/supabase/server";
 import { LeadsBoard } from "./leads-board";
 
-// Server part: loads every lead, your message templates and the currency rates,
+// Server part: loads every lead, your message templates and the live currency rates,
 // then hands them to the interactive board. (The board reads ?lead= / ?stage= from the URL itself.)
 export async function LeadsSection() {
   await connection();
   const today = todayISO();
   const supabase = await createClient();
 
-  const [claims, leads, templates, settings] = await Promise.all([
-    supabase.auth.getClaims(),
+  const claims = await supabase.auth.getClaims();
+  const userId = claims.data?.claims.sub ?? "";
+  const [leads, templates, fx] = await Promise.all([
     supabase.from("leads").select(LEAD_COLUMNS).order("created_at", { ascending: false }),
     supabase.from("message_templates").select(TEMPLATE_COLUMNS).order("created_at", { ascending: true }),
-    supabase.from("settings").select("usd_to_inr, cad_to_inr").maybeSingle(),
+    loadRates(supabase, userId),
   ]);
-  const rates = {
-    usd_to_inr: Number(settings.data?.usd_to_inr ?? DEFAULT_SETTINGS.usd_to_inr),
-    cad_to_inr: Number(settings.data?.cad_to_inr ?? DEFAULT_SETTINGS.cad_to_inr),
-  };
 
   return (
     <LeadsBoard
-      userId={claims.data?.claims.sub ?? ""}
+      userId={userId}
       today={today}
       initial={(leads.data ?? []) as Lead[]}
       templates={(templates.data ?? []) as Template[]}
-      rates={rates}
+      rates={fx.rates}
       loadError={Boolean(leads.error || templates.error)}
     />
   );

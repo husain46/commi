@@ -3,23 +3,51 @@
 import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
 import { Field, MoneyInput, inputClass, parseMoney } from "@/components/ui/form";
-import type { Settings } from "@/lib/money";
+import { refreshRates } from "@/lib/fx-actions";
+import { formatMoney, ratesUpdatedLabel, type FxSnapshot, type Settings } from "@/lib/money";
 
-// Small modal: monthly goal, USD + CAD rates and daily targets (WhatsApps / calls / emails).
+// Small modal: monthly goal, live currency rates (refresh) and daily targets (WhatsApps / calls / emails).
 // Bottom sheet on phones, centred card on bigger screens. Render inside <AnimatePresence>.
 export function SettingsModal({
   settings,
+  fx,
+  onRatesRefreshed,
   onClose,
   onSave,
 }: {
   settings: Settings;
+  fx: FxSnapshot;
+  onRatesRefreshed: (fx: FxSnapshot) => void;
   onClose: () => void;
   onSave: (s: Settings) => Promise<string | null>;
 }) {
+  const [refreshing, setRefreshing] = useState(false);
+  const [rateNote, setRateNote] = useState<string | null>(null);
+
+  async function refresh() {
+    if (refreshing) return;
+    setRefreshing(true);
+    setRateNote(null);
+    try {
+      const res = await refreshRates();
+      if (res.ok) {
+        onRatesRefreshed({ rates: res.rates, updatedAt: res.updatedAt });
+        setRateNote("Updated just now.");
+      } else {
+        setRateNote("Couldn't reach the rates site — using the last saved rates.");
+      }
+    } catch {
+      setRateNote("Couldn't refresh — check your connection.");
+    }
+    setRefreshing(false);
+  }
+
+  const sample = (["USD", "CAD", "EUR", "GBP", "AED"] as const)
+    .filter((c) => fx.rates[c])
+    .map((c) => `1 ${c} = ${formatMoney(Math.round(fx.rates[c] * 100) / 100, "INR")}`);
+
   const [draft, setDraft] = useState({
     goal: String(settings.monthly_goal_inr),
-    rate: String(settings.usd_to_inr),
-    cad: String(settings.cad_to_inr),
     whatsapps: String(settings.target_whatsapps),
     calls: String(settings.target_calls),
     emails: String(settings.target_emails),
@@ -42,19 +70,15 @@ export function SettingsModal({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const goal = parseMoney(draft.goal);
-    const rate = parseMoney(draft.rate);
-    const cad = parseMoney(draft.cad);
     const targets = [draft.whatsapps, draft.calls, draft.emails].map((t) => (/^\d{1,4}$/.test(t.trim()) ? Number(t) : NaN));
-    if (goal === null || Number.isNaN(goal) || rate === null || Number.isNaN(rate) || rate <= 0 || cad === null || Number.isNaN(cad) || cad <= 0 || targets.some(Number.isNaN)) {
-      setError("Use plain numbers: goal like 100000, rates like 85 and 61, targets like 20.");
+    if (goal === null || Number.isNaN(goal) || targets.some(Number.isNaN)) {
+      setError("Use plain numbers: goal like 100000, targets like 20.");
       return;
     }
     setSaving(true);
     setError(null);
     const err = await onSave({
       monthly_goal_inr: goal,
-      usd_to_inr: rate,
-      cad_to_inr: cad,
       target_whatsapps: targets[0],
       target_calls: targets[1],
       target_emails: targets[2],
@@ -96,20 +120,47 @@ export function SettingsModal({
       >
         <form onSubmit={submit} className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] md:p-6">
           <h2 className="text-lg font-semibold tracking-tight text-ink">Settings</h2>
-          <p className="mt-1 text-sm text-muted">Your goal, dollar rates and daily targets. All totals show in ₹.</p>
+          <p className="mt-1 text-sm text-muted">Your goal and daily targets. All totals show in ₹ at live rates.</p>
 
           <div className="mt-5">
             <Field label="Monthly goal">
               <MoneyInput symbol="₹" value={draft.goal} onChange={set("goal")} placeholder="1,00,000" />
             </Field>
           </div>
-          <div className="mt-4 grid grid-cols-2 gap-3">
-            <Field label="1 USD in ₹">
-              <MoneyInput symbol="₹" value={draft.rate} onChange={set("rate")} placeholder="85" />
-            </Field>
-            <Field label="1 CAD in ₹">
-              <MoneyInput symbol="₹" value={draft.cad} onChange={set("cad")} placeholder="61" />
-            </Field>
+
+          {/* ---------- Live currency rates ---------- */}
+          <div className="mt-4 rounded-xl border border-line bg-base/60 p-3.5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-muted">Currency rates</p>
+                <p className="mt-0.5 text-sm text-ink">
+                  Rates updated: <span className="tabular-nums">{ratesUpdatedLabel(fx.updatedAt)}</span>
+                </p>
+              </div>
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.95 }}
+                onClick={refresh}
+                disabled={refreshing}
+                className="h-9 shrink-0 rounded-lg border border-line px-3 text-xs font-semibold text-chiffon transition-colors hover:border-accent hover:bg-accent/15 disabled:opacity-50"
+              >
+                {refreshing ? "Refreshing…" : "Refresh"}
+              </motion.button>
+            </div>
+            {sample.length > 0 && (
+              <p className="mt-2 text-xs leading-relaxed tabular-nums text-muted">{sample.join(" · ")}</p>
+            )}
+            {rateNote && <p className="mt-1.5 text-xs text-chiffon/80">{rateNote}</p>}
+            <p className="mt-2 text-[11px] text-muted/70">
+              <a
+                href="https://www.exchangerate-api.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline decoration-line underline-offset-2 hover:text-ink"
+              >
+                Rates by ExchangeRate-API
+              </a>
+            </p>
           </div>
 
           <p className="mb-2 mt-5 text-[11px] font-medium uppercase tracking-wider text-muted">Daily targets</p>

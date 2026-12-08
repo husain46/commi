@@ -87,7 +87,7 @@ Keep all SQL in `supabase/schema.sql`, and put each change in a new file in `sup
 
 ### Changes coming from FINAL-PLAN.md
 
-- `leads.country`: `IN` | `US` | `CA`. Currencies everywhere: `INR` | `USD` | `CAD`. Add `settings.cad_to_inr` (default 61).
+- `leads.country`: any ISO 2-letter code. Currencies everywhere: any ISO 3-letter code. ₹ rates are live from `fx_rates` (ExchangeRate-API, cached daily); `settings.usd_to_inr` / `cad_to_inr` are kept but unused.
 - `leads.status` adds `proposal`. Proposal reuses `quote_amount` / `quote_currency` + new `quote_sent_at`.
 - New lead columns: `niche`, `source`, `deal_value`, `lost_reason`, `last_contacted_at`, `follow_up_count`, `waiting_on` (`me` | `them`), `temperature` (`hot` | `warm` | `cold`).
 - New tables: `activities`, `message_templates`, `monthly_goals` (`month`, `goal_inr` — December = 100000), `time_blocks`, `day_scores`, `meetings`, `push_subscriptions`.

@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 import { Stagger, StaggerItem } from "@/components/motion";
 import {
-  COUNTRIES,
+  countryInfo,
   DEFAULT_NICHES,
   DEFAULT_SOURCES,
   LEAD_COLUMNS,
@@ -118,6 +118,12 @@ export function LeadsBoard({ userId, today, initial, templates: initialTemplates
   const sources = useMemo(() => suggestions(leads.map((l) => l.source), DEFAULT_SOURCES), [leads]);
   // Only niches actually used go in the filter.
   const usedNiches = useMemo(() => suggestions(leads.map((l) => l.niche), []), [leads]);
+  // Only countries actually used go in the filter (most leads first).
+  const usedCountries = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const l of leads) counts.set(l.country, (counts.get(l.country) ?? 0) + 1);
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([key]) => countryInfo(key));
+  }, [leads]);
 
   // ---------- filtering ----------
   // Everything except the stage → counts per stage and the quick-filter numbers.
@@ -277,6 +283,7 @@ export function LeadsBoard({ userId, today, initial, templates: initialTemplates
     lead,
     today,
     templates,
+    rates,
     onOpen: () => setPanel({ id: lead.id, status: lead.status }),
     onMove: (s: LeadStatus, extra?: Partial<Lead>) => void move(lead.id, s, extra),
     onContact: (type: ActivityType, note?: string) => void log(lead.id, type, note ?? null, true),
@@ -324,8 +331,9 @@ export function LeadsBoard({ userId, today, initial, templates: initialTemplates
         {/* ---------- Filters (one swipeable row on phones) ---------- */}
         <StaggerItem className="-mx-5 mt-3 overflow-x-auto px-5 [scrollbar-width:none] md:mx-0 md:px-0">
           <div className="flex w-max gap-2 md:w-auto md:flex-wrap">
+            {usedCountries.length > 1 && (
             <div className="flex h-10 shrink-0 rounded-xl border border-line bg-card p-1" role="group" aria-label="Country">
-              {([{ key: "all", flag: "", label: "All" }, ...COUNTRIES] as const).map((c) => (
+              {[{ key: "all", flag: "", label: "All" }, ...usedCountries].map((c) => (
                 <button
                   key={c.key}
                   type="button"
@@ -343,6 +351,7 @@ export function LeadsBoard({ userId, today, initial, templates: initialTemplates
                 </button>
               ))}
             </div>
+            )}
 
             {usedNiches.length > 0 && (
               <label className="shrink-0">
@@ -590,6 +599,7 @@ export function LeadsBoard({ userId, today, initial, templates: initialTemplates
             onManageTemplates={() => setTemplatesOpen(true)}
             niches={niches}
             sources={sources}
+            rates={rates}
           />
         )}
         {templatesOpen && (

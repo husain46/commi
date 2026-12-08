@@ -98,7 +98,7 @@ export function MoneyInput({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         maxLength={15}
-        className={`${inputClass} ${symbol.length > 1 ? "pl-12" : "pl-8"} tabular-nums`}
+        className={`${inputClass} ${symbol.length > 3 ? "pl-16" : symbol.length > 1 ? "pl-12" : "pl-8"} tabular-nums`}
       />
     </span>
   );
@@ -106,7 +106,7 @@ export function MoneyInput({
 
 // "25,000" / "₹ 25000" → 25000. "" → null. Anything else → NaN (show an error).
 export function parseMoney(text: string) {
-  const t = text.replace(/[₹$,\s]/g, "");
+  const t = text.replace(/[₹$€£,\s]/g, "");
   if (!t) return null;
   return /^\d+(\.\d{1,2})?$/.test(t) ? Number(t) : NaN;
 }

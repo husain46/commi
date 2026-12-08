@@ -2,15 +2,27 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Field, MoneyInput, Section, Segmented, inputClass, parseMoney } from "@/components/ui/form";
+import { SearchSelect } from "@/components/ui/search-select";
 import { PanelFooter, PanelHeader, SlideOver } from "@/components/ui/slide-over";
-import { quoteSummary } from "@/lib/leads";
-import { CURRENCIES, CURRENCY_SYMBOL, type Currency, type Payment, type PaymentInput, type PaymentStatus, type PaymentType } from "@/lib/money";
+import { CURRENCY_OPTIONS, customCurrency } from "@/lib/countries";
+import { quoteSummary, quoteSummaryINR } from "@/lib/leads";
+import {
+  currencySymbol,
+  inrHint,
+  type Currency,
+  type Payment,
+  type PaymentInput,
+  type PaymentStatus,
+  type PaymentType,
+  type Rates,
+} from "@/lib/money";
 import type { LeadOption } from "./money-board";
 
 type Props = {
   payment: Payment | null; // null → adding a new payment
   defaultStatus: PaymentStatus;
   leads: LeadOption[];
+  rates: Rates; // live ₹ rates → "≈ ₹…" under the amount
   today: string;
   onClose: () => void;
   onSave: (input: PaymentInput) => Promise<string | null>;
@@ -35,7 +47,7 @@ function quoteFor(lead: LeadOption | undefined, type: PaymentType) {
   return v == null ? null : String(Number(v));
 }
 
-export function PaymentPanel({ payment, defaultStatus, leads, today, onClose, onSave, onDelete }: Props) {
+export function PaymentPanel({ payment, defaultStatus, leads, rates, today, onClose, onSave, onDelete }: Props) {
   const [draft, setDraft] = useState<Draft>(() => ({
     client_name: payment?.client_name ?? "",
     lead_id: payment?.lead_id ?? "",
@@ -125,8 +137,10 @@ export function PaymentPanel({ payment, defaultStatus, leads, today, onClose, on
     if (err) setError(err);
   }
 
-  const symbol = CURRENCY_SYMBOL[draft.currency];
+  const symbol = currencySymbol(draft.currency);
   const leadQuote = lead ? quoteSummary(lead) : null;
+  const leadQuoteINR = lead ? quoteSummaryINR(lead, rates) : null;
+  const amountINR = amount !== null && !Number.isNaN(amount) ? inrHint(amount, draft.currency, rates) : null;
 
   return (
     <SlideOver label={payment ? `Edit payment from ${payment.client_name}` : "Add payment"} onClose={onClose}>
@@ -144,7 +158,12 @@ export function PaymentPanel({ payment, defaultStatus, leads, today, onClose, on
                   </option>
                 ))}
               </select>
-              {leadQuote && <span className="mt-1.5 block text-xs text-chiffon/80">Quoted · {leadQuote}</span>}
+              {leadQuote && (
+                <span className="mt-1.5 block text-xs text-chiffon/80">
+                  Quoted · {leadQuote}
+                  {leadQuoteINR && <span className="ml-1.5 text-muted">{leadQuoteINR}</span>}
+                </span>
+              )}
             </Field>
             <Field label="Client name">
               <input
@@ -172,7 +191,7 @@ export function PaymentPanel({ payment, defaultStatus, leads, today, onClose, on
                 onChange={pickType}
               />
             </Field>
-            <div className="grid grid-cols-[1fr_auto] gap-3">
+            <div className="grid grid-cols-[1fr_8.5rem] gap-3">
               <Field label="Amount">
                 <MoneyInput
                   symbol={symbol}
@@ -180,13 +199,17 @@ export function PaymentPanel({ payment, defaultStatus, leads, today, onClose, on
                   onChange={(v) => set("amount", v)}
                   placeholder={draft.currency === "INR" ? "25,000" : "1,500"}
                 />
+                {amountINR && <span className="mt-1 block text-xs tabular-nums text-muted">{amountINR}</span>}
               </Field>
               <Field label="Currency" group>
-                <Segmented
-                  id="payment-currency"
-                  options={CURRENCIES}
+                <SearchSelect
+                  label="Currency"
                   value={draft.currency}
+                  options={CURRENCY_OPTIONS}
                   onChange={(c) => set("currency", c)}
+                  placeholder="USD, euro…"
+                  custom={customCurrency}
+                  compact
                 />
               </Field>
             </div>

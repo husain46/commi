@@ -6,14 +6,15 @@ import { Stagger, StaggerItem } from "@/components/motion";
 import { daysBetween } from "@/lib/date";
 import type { Currency, LeadStatus } from "@/lib/leads";
 import {
-  CURRENCIES,
   PAYMENT_COLUMNS,
   TYPE_LABEL,
   formatMoney,
+  inrHint,
   lastMonths,
   monthLabel,
   monthOf,
   toINR,
+  type FxSnapshot,
   type Payment,
   type PaymentInput,
   type Rates,
@@ -39,6 +40,7 @@ type Props = {
   today: string;
   initialPayments: Payment[];
   initialSettings: Settings;
+  initialFx: FxSnapshot; // live ₹ rates + when they were fetched
   leads: LeadOption[];
   loadError: boolean;
 };
@@ -49,28 +51,27 @@ type PanelState = { id: string | null } | null; // id null → new payment
 const spring = { type: "spring", stiffness: 420, damping: 34 } as const;
 const FILTER_LABEL: Record<Filter, string> = { all: "All", pending: "Pending", paid: "Paid" };
 
-export function MoneyBoard({ userId, today, initialPayments, initialSettings, leads, loadError }: Props) {
+export function MoneyBoard({ userId, today, initialPayments, initialSettings, initialFx, leads, loadError }: Props) {
   const supabase = useMemo(() => createClient(), []);
   const [payments, setPayments] = useState(initialPayments);
   const [settings, setSettings] = useState(initialSettings);
+  const [fx, setFx] = useState(initialFx);
   const [filter, setFilter] = useState<Filter>("all");
   const [panel, setPanel] = useState<PanelState>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [error, setError] = useState<string | null>(loadError ? "Couldn't load your money data. Refresh to try again." : null);
 
   // Next.js keeps this page alive between visits → take fresh server data when it arrives.
-  const [prev, setPrev] = useState({ initialPayments, initialSettings });
-  if (prev.initialPayments !== initialPayments || prev.initialSettings !== initialSettings) {
-    setPrev({ initialPayments, initialSettings });
+  const [prev, setPrev] = useState({ initialPayments, initialSettings, initialFx });
+  if (prev.initialPayments !== initialPayments || prev.initialSettings !== initialSettings || prev.initialFx !== initialFx) {
+    setPrev({ initialPayments, initialSettings, initialFx });
     setPayments(initialPayments);
     setSettings(initialSettings);
+    setFx(initialFx);
   }
 
   // ---------- numbers ----------
-  const rates = useMemo(
-    () => ({ usd_to_inr: settings.usd_to_inr, cad_to_inr: settings.cad_to_inr }),
-    [settings.usd_to_inr, settings.cad_to_inr],
-  );
+  const rates = fx.rates;
   const thisMonth = monthOf(today);
   const stats = useMemo(() => {
     const paidThisMonth = payments.filter((p) => p.status === "paid" && p.paid_date && monthOf(p.paid_date) === thisMonth);
@@ -80,11 +81,13 @@ export function MoneyBoard({ userId, today, initialPayments, initialSettings, le
     return {
       earned: sum(paidThisMonth),
       // Per currency, e.g. ["₹20,000", "$300"] — only the ones with money in them.
-      earnedParts: CURRENCIES.map((c) => ({
-        c,
-        n: paidThisMonth.filter((p) => p.currency === c).reduce((n, p) => n + Number(p.amount), 0),
-      }))
+      earnedParts: [...new Set(paidThisMonth.map((p) => p.currency))]
+        .map((c) => ({
+          c,
+          n: paidThisMonth.filter((p) => p.currency === c).reduce((n, p) => n + Number(p.amount), 0),
+        }))
         .filter((x) => x.n > 0)
+        .sort((a, b) => (a.c === "INR" ? -1 : b.c === "INR" ? 1 : 0))
         .map((x) => formatMoney(x.n, x.c)),
       pending: sum(pending),
       pendingCount: pending.length,
@@ -314,6 +317,7 @@ export function MoneyBoard({ userId, today, initialPayments, initialSettings, le
             payment={panelPayment}
             defaultStatus={filter === "paid" ? "paid" : "pending"}
             leads={leads}
+            rates={rates}
             today={today}
             onClose={closePanel}
             onSave={save}
@@ -321,7 +325,14 @@ export function MoneyBoard({ userId, today, initialPayments, initialSettings, le
           />
         )}
         {settingsOpen && (
-          <SettingsModal key="settings" settings={settings} onClose={closeSettings} onSave={saveSettings} />
+          <SettingsModal
+            key="settings"
+            settings={settings}
+            fx={fx}
+            onRatesRefreshed={setFx}
+            onClose={closeSettings}
+            onSave={saveSettings}
+          />
         )}
       </AnimatePresence>
     </>
@@ -384,6 +395,7 @@ function PaymentRow({
 }) {
   const pending = p.status === "pending";
   const overdue = pending && p.due_date !== null && p.due_date < today;
+  const inr = inrHint(p.amount, p.currency, rates);
   const when = pending
     ? p.due_date
       ? overdue
@@ -420,11 +432,7 @@ function PaymentRow({
           <span className={`block text-[15px] font-semibold tabular-nums ${pending ? "text-ink" : "text-chiffon"}`}>
             {formatMoney(p.amount, p.currency)}
           </span>
-          {p.currency !== "INR" && (
-            <span className="block text-[11px] tabular-nums text-muted">
-              ≈ {formatMoney(Math.round(toINR(p.amount, p.currency, rates)), "INR")}
-            </span>
-          )}
+          {inr && <span className="block text-[11px] tabular-nums text-muted">{inr}</span>}
         </span>
       </button>
       {pending && (

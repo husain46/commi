@@ -1,8 +1,10 @@
 // Shared Lead types + helpers (safe to import from server and client).
 
-import { formatMoney, toINR, type Currency, type Rates } from "./money";
+import { countryInfo } from "./countries";
+import { formatMoney, inrHint, toINR, type Currency, type Rates } from "./money";
 
 export type { Currency };
+export { COUNTRIES, countryInfo } from "./countries";
 
 // `short` is for tight spots (status pills, board columns on small screens).
 export const STATUSES = [
@@ -16,17 +18,8 @@ export const STATUSES = [
 
 export type LeadStatus = (typeof STATUSES)[number]["key"];
 
-export const COUNTRIES = [
-  { key: "IN", flag: "🇮🇳", label: "India", currency: "INR" },
-  { key: "US", flag: "🇺🇸", label: "USA", currency: "USD" },
-  { key: "CA", flag: "🇨🇦", label: "Canada", currency: "CAD" },
-] as const;
-
-export type Country = (typeof COUNTRIES)[number]["key"];
-
-export function countryInfo(c: Country) {
-  return COUNTRIES.find((x) => x.key === c) ?? COUNTRIES[0];
-}
+// Any ISO country code, e.g. "IN", "US", "AE", "GB" (see lib/countries.ts).
+export type Country = string;
 
 // Suggestions shown until Shahid has typed his own (his past values come first).
 export const DEFAULT_NICHES = ["Dentist", "Clinic", "Restaurant", "Salon", "Gym", "Real estate", "Law firm", "Coach"];
@@ -91,6 +84,19 @@ export function quoteSummary(lead: Pick<Lead, "quote_amount" | "care_plan_monthl
   return parts.length ? parts.join(" + ") : null;
 }
 
+// Same as quoteSummary but in ₹: "≈ ₹1,22,000 + ₹6,100/mo" — null for INR or nothing quoted.
+export function quoteSummaryINR(
+  lead: Pick<Lead, "quote_amount" | "care_plan_monthly" | "quote_currency">,
+  rates: Rates,
+) {
+  const parts = [
+    inrHint(lead.quote_amount, lead.quote_currency, rates),
+    inrHint(lead.care_plan_monthly, lead.quote_currency, rates, "/mo"),
+  ].filter((p): p is string => Boolean(p));
+  if (!parts.length) return null;
+  return "≈ " + parts.map((p) => p.replace(/^≈ /, "")).join(" + ");
+}
+
 // What this lead is worth: the proposal price if sent, else the expected deal value.
 export function leadValue(lead: Pick<Lead, "quote_amount" | "deal_value" | "quote_currency">) {
   const amount = lead.quote_amount ?? lead.deal_value;
@@ -146,17 +152,18 @@ export function suggestions(values: (string | null)[], defaults: string[]) {
   return [...past, ...defaults.filter((d) => !seen.has(d.toLowerCase()))];
 }
 
-// Phone → digits with country code, e.g. "98200 12345" (IN) → "919820012345".
-// Numbers already typed with a country code are kept as they are.
+// Phone → digits with country code, e.g. "98200 12345" (IN) → "919820012345",
+// "050 123 4567" (AE) → "971501234567". Numbers typed with "+" are kept as they are.
 export function phoneDigits(phone: string, country: Country) {
   const typedPlus = phone.trim().startsWith("+");
   let digits = phone.replace(/\D/g, "");
-  if (!typedPlus) {
-    digits = digits.replace(/^0+/, "");
-    if (country === "IN" && digits.length === 10) digits = "91" + digits;
-    if ((country === "US" || country === "CA") && digits.length === 10) digits = "1" + digits;
-  }
-  return digits;
+  if (typedPlus) return digits;
+  digits = digits.replace(/^0+/, "");
+  const dial = countryInfo(country).dial;
+  if (!dial) return digits;
+  // India + USA/Canada etc.: a plain 10-digit number never has the code yet.
+  if (country === "IN" || dial === "1") return digits.length === 10 ? dial + digits : digits;
+  return digits.startsWith(dial) && digits.length > dial.length + 7 ? digits : dial + digits;
 }
 
 // Opens WhatsApp, with the message already typed when `text` is given.

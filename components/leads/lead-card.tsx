@@ -16,12 +16,13 @@ import {
   leadValue,
   mailLink,
   quoteSummary,
+  quoteSummaryINR,
   telLink,
   whatsappLink,
   type Lead,
   type LeadStatus,
 } from "@/lib/leads";
-import { formatMoney } from "@/lib/money";
+import { formatMoney, inrHint, type Rates } from "@/lib/money";
 import { pickTemplate, templateLink, type Template } from "@/lib/templates";
 import { LeadBadgeChip } from "./lead-badge";
 import { CalendarIcon, LogIcon, MailIcon, PhoneIcon, WhatsAppIcon } from "./lead-icons";
@@ -31,6 +32,7 @@ type Props = {
   today: string;
   onOpen: () => void;
   templates: Template[]; // WhatsApp / Email buttons fill in the right template
+  rates: Rates; // live ₹ rates → "≈ ₹…" under foreign prices
   onMove: (status: LeadStatus, extra?: Partial<Lead>) => void;
   onContact: (type: ActivityType, note?: string) => void; // WhatsApp / Call / Email tapped → auto-log
   onLog: () => void; // open the panel's log box
@@ -48,6 +50,7 @@ export function LeadCard({
   lead,
   today,
   templates,
+  rates,
   onOpen,
   onMove,
   onContact,
@@ -63,7 +66,9 @@ export function LeadCard({
   const followUp = lead.status === "won" || lead.status === "lost" ? null : lead.next_follow_up;
   const value = leadValue(lead);
   // Proposal price if there is one, else "~₹25,000" (estimate).
-  const quote = quoteSummary(lead) ?? (value ? `~${formatMoney(value.amount, value.currency)}` : null);
+  const quoted = quoteSummary(lead);
+  const quote = quoted ?? (value ? `~${formatMoney(value.amount, value.currency)}` : null);
+  const quoteINR = quoted ? quoteSummaryINR(lead, rates) : value ? inrHint(value.amount, value.currency, rates) : null;
   const flag = countryInfo(lead.country);
   // WhatsApp / Email open with the next template already typed (if one is saved).
   const waLink = lead.phone ? templateFor("whatsapp") : null;
@@ -131,6 +136,7 @@ export function LeadCard({
               )}
             </span>
           )}
+          {quoteINR && <span className="mt-1 block truncate text-[11px] tabular-nums text-muted">{quoteINR}</span>}
         </button>
 
         {suggestLost(lead) && (

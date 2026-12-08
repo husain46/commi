@@ -1,35 +1,36 @@
 import { connection } from "next/server";
 import { todayISO } from "@/lib/date";
 import { DEFAULT_SETTINGS, PAYMENT_COLUMNS, type Payment, type Settings } from "@/lib/money";
+import { loadRates } from "@/lib/fx";
 import { createClient } from "@/lib/supabase/server";
 import { MoneyBoard, type LeadOption } from "./money-board";
 
-// Server part: loads payments, settings and leads (for linking a payment to a
+// Server part: loads payments, settings, live ₹ rates and leads (for linking a payment to a
 // lead + expected care plan income), then hands them to the interactive page.
 export async function MoneySection() {
   await connection();
   const today = todayISO();
   const supabase = await createClient();
 
-  const [claims, payments, settings, leads] = await Promise.all([
-    supabase.auth.getClaims(),
+  const claims = await supabase.auth.getClaims();
+  const userId = claims.data?.claims.sub ?? "";
+  const [payments, settings, leads, fx] = await Promise.all([
     supabase.from("payments").select(PAYMENT_COLUMNS).order("created_at", { ascending: false }),
     supabase
       .from("settings")
-      .select("monthly_goal_inr, usd_to_inr, cad_to_inr, target_whatsapps, target_calls, target_emails")
+      .select("monthly_goal_inr, target_whatsapps, target_calls, target_emails")
       .maybeSingle(),
     supabase
       .from("leads")
       .select("id, clinic_name, billing_name, status, quote_amount, quote_currency, care_plan_monthly")
       .order("clinic_name", { ascending: true }),
+    loadRates(supabase, userId),
   ]);
 
   const s = settings.data;
   const cleanSettings: Settings = s
     ? {
         monthly_goal_inr: Number(s.monthly_goal_inr),
-        usd_to_inr: Number(s.usd_to_inr),
-        cad_to_inr: Number(s.cad_to_inr),
         target_whatsapps: s.target_whatsapps,
         target_calls: s.target_calls,
         target_emails: s.target_emails,
@@ -38,10 +39,11 @@ export async function MoneySection() {
 
   return (
     <MoneyBoard
-      userId={claims.data?.claims.sub ?? ""}
+      userId={userId}
       today={today}
       initialPayments={((payments.data ?? []) as Payment[]).map((p) => ({ ...p, amount: Number(p.amount) }))}
       initialSettings={cleanSettings}
+      initialFx={{ rates: fx.rates, updatedAt: fx.updatedAt }}
       leads={(leads.data ?? []) as LeadOption[]}
       loadError={Boolean(payments.error || settings.error)}
     />
