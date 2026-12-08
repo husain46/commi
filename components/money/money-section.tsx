@@ -1,7 +1,8 @@
 import { connection } from "next/server";
 import { todayISO } from "@/lib/date";
-import { DEFAULT_SETTINGS, PAYMENT_COLUMNS, type Payment, type Settings } from "@/lib/money";
+import { DEFAULT_SETTINGS, PAYMENT_COLUMNS, monthOf, type Payment, type Settings } from "@/lib/money";
 import { loadRates } from "@/lib/fx";
+import { loadMonthGoal } from "@/lib/goals";
 import { createClient } from "@/lib/supabase/server";
 import { MoneyBoard, type LeadOption } from "./money-board";
 
@@ -14,7 +15,7 @@ export async function MoneySection() {
 
   const claims = await supabase.auth.getClaims();
   const userId = claims.data?.claims.sub ?? "";
-  const [payments, settings, leads, fx] = await Promise.all([
+  const [payments, settings, leads, fx, goal] = await Promise.all([
     supabase.from("payments").select(PAYMENT_COLUMNS).order("created_at", { ascending: false }),
     supabase
       .from("settings")
@@ -25,17 +26,19 @@ export async function MoneySection() {
       .select("id, clinic_name, billing_name, status, quote_amount, quote_currency, care_plan_monthly")
       .order("clinic_name", { ascending: true }),
     loadRates(supabase, userId),
+    loadMonthGoal(supabase, monthOf(today)),
   ]);
 
   const s = settings.data;
+  const monthGoal = goal ?? (s ? Number(s.monthly_goal_inr) : DEFAULT_SETTINGS.monthly_goal_inr);
   const cleanSettings: Settings = s
     ? {
-        monthly_goal_inr: Number(s.monthly_goal_inr),
+        monthly_goal_inr: monthGoal,
         target_whatsapps: s.target_whatsapps,
         target_calls: s.target_calls,
         target_emails: s.target_emails,
       }
-    : DEFAULT_SETTINGS;
+    : { ...DEFAULT_SETTINGS, monthly_goal_inr: monthGoal };
 
   return (
     <MoneyBoard

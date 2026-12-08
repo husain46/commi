@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Tick } from "@/components/tick";
-import { addDays, todayISO, weekdayShort } from "@/lib/date";
+import { addDays, todayISO } from "@/lib/date";
 import {
   PRAYERS,
   formatTime,
@@ -29,7 +29,8 @@ type Props = {
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 
-export function DeenCard({ userId, today, initialTimes, initial, pastDays, loadError }: Props) {
+// Compact Deen row for the Command Center: 5 prayers + Quran ticks with today's times.
+export function DeenRow({ userId, today, initialTimes, initial, pastDays, loadError }: Props) {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
   const [log, setLog] = useState<DeenLog>(initial);
@@ -85,7 +86,7 @@ export function DeenCard({ userId, today, initialTimes, initial, pastDays, loadE
     noteTimer.current = setTimeout(() => saveNote(text), 700);
   }
 
-  // New day while the page is open → reload with fresh data.
+  // New day while the page is open → reload with fresh data (12:00 AM IST reset).
   useEffect(() => {
     if (now !== null && todayISO(new Date(now)) !== today) router.refresh();
   }, [now, today, router]);
@@ -109,91 +110,105 @@ export function DeenCard({ userId, today, initialTimes, initial, pastDays, loadE
   }
 
   const next = nextPrayer(now, today, times);
-
   const doneToday = prayersDone(log);
-  const week: DayDots[] = [
-    ...pastDays.slice(0, 6).reverse(),
-    { date: today, prayers: doneToday },
-  ];
   const streak = countStreak(doneToday, pastDays);
 
   return (
-    <section className="rounded-2xl border border-line bg-card p-5 md:p-6">
-      {/* Header */}
+    <section className="@container rounded-2xl border border-line bg-card p-5 md:p-6">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-lg font-semibold tracking-tight text-ink">Deen</h2>
-        <span className="text-sm tabular-nums text-muted">
-          <motion.span
-            key={doneToday}
-            initial={{ opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="inline-block font-semibold text-chiffon"
-          >
-            {doneToday}
-          </motion.span>
-          /5 prayed
-        </span>
-      </div>
-
-      {/* 7-day streak row */}
-      <div className="mt-4 flex items-end justify-between gap-4">
-        <ol className="flex gap-2.5" aria-label="Last 7 days">
-          {week.map((d) => (
-            <li key={d.date} className="flex flex-col items-center gap-1.5">
-              <Dot prayers={d.prayers} isToday={d.date === today} />
-              <span
-                className={`text-[10px] ${d.date === today ? "text-chiffon" : "text-muted/70"}`}
-              >
-                {weekdayShort(d.date).slice(0, 1)}
-              </span>
-              <span className="sr-only">
-                {d.date}: {d.prayers} of 5
-              </span>
-            </li>
-          ))}
-        </ol>
-        <p className="text-right text-xs text-muted">
-          {streak > 0 ? (
+        <h2 className="text-lg font-semibold tracking-tight text-ink">
+          Deen{" "}
+          <span className="text-sm font-normal tabular-nums text-muted">
+            <motion.span
+              key={doneToday}
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="inline-block font-semibold text-chiffon"
+            >
+              {doneToday}
+            </motion.span>
+            /5
+          </span>
+        </h2>
+        <span className="min-w-0 truncate text-right text-xs text-muted">
+          {next ? (
             <>
+              {next.name}
+              {next.tomorrow && " (tmrw)"} in{" "}
+              <span className="font-mono tabular-nums text-chiffon">{formatCountdown(next.at - (now ?? next.at))}</span>
+            </>
+          ) : (
+            " "
+          )}
+          {streak > 1 && (
+            <>
+              {" · "}
               <span className="font-semibold text-chiffon">{streak >= pastDays.length ? `${streak}+` : streak}</span>
               -day streak
             </>
-          ) : (
-            "Pray all 5 to start a streak"
           )}
-        </p>
+        </span>
       </div>
 
-      {/* Next prayer + edit times */}
-      <div className="mt-5 flex items-center gap-2">
-        <div className="flex h-11 min-w-0 flex-1 items-center justify-between rounded-xl border border-line bg-base/60 px-4 text-sm">
-          {next ? (
-            <>
-              <span className="min-w-0 truncate text-muted">
-                {/* on the narrowest phones keep the prayer name, drop the "Next ·" */}
-                <span className="hidden min-[400px]:inline">Next · </span>
-                <span className="font-medium text-ink">
-                  {next.name}
-                  {next.tomorrow && " (tomorrow)"}
+      <ul className="mt-4 grid grid-cols-3 gap-2 @md:grid-cols-6">
+        {PRAYERS.map((p) => {
+          const isNext = next !== null && !next.tomorrow && next.key === p.key;
+          return (
+            <li key={p.key}>
+              <Chip
+                name={p.name}
+                sub={formatTime(times[p.key])}
+                checked={log[p.key]}
+                highlight={isNext}
+                onClick={() => toggle(p.key)}
+              />
+            </li>
+          );
+        })}
+        <li>
+          <Chip name="Quran" sub={log.quran_note.trim() ? "Note ✓" : "Read"} checked={log.quran} onClick={() => toggle("quran")} />
+        </li>
+      </ul>
+
+      <div className="mt-3 flex items-center gap-2">
+        <AnimatePresence initial={false}>
+          {log.quran && (
+            <motion.div
+              key="note"
+              initial={{ opacity: 0, width: 0 }}
+              animate={{ opacity: 1, width: "100%" }}
+              exit={{ opacity: 0, width: 0 }}
+              className="relative min-w-0 flex-1 overflow-hidden"
+            >
+              <input
+                type="text"
+                value={log.quran_note}
+                maxLength={200}
+                onChange={(e) => onNoteChange(e.target.value)}
+                onBlur={(e) => saveNote(e.target.value)}
+                placeholder="Quran note — e.g. Surah Kahf, 2 pages"
+                aria-label="Quran note"
+                className="h-10 w-full rounded-lg border border-line bg-base px-3 pr-16 text-sm text-ink outline-none transition placeholder:text-muted/50 focus:border-accent focus:ring-4 focus:ring-accent/15"
+              />
+              {noteState !== "idle" && (
+                <span
+                  className={`absolute right-3 top-1/2 -translate-y-1/2 text-[11px] ${
+                    noteState === "error" ? "text-accent-soft" : "text-muted"
+                  }`}
+                >
+                  {noteState === "saving" ? "Saving…" : noteState === "saved" ? "Saved" : "Not saved"}
                 </span>
-              </span>
-              <span className="shrink-0 font-mono text-[13px] tabular-nums text-chiffon">
-                in {formatCountdown(next.at - (now ?? next.at))}
-              </span>
-            </>
-          ) : (
-            <span>&nbsp;</span>
+              )}
+            </motion.div>
           )}
-        </div>
+        </AnimatePresence>
         <motion.button
           type="button"
           whileTap={{ scale: 0.94 }}
           onClick={() => setEditing((e) => !e)}
           aria-expanded={editing}
-          className={`h-11 shrink-0 rounded-xl border px-3.5 text-sm font-medium transition-colors ${
-            editing
-              ? "border-accent bg-accent/10 text-chiffon"
-              : "border-line bg-base/60 text-muted hover:text-ink"
+          className={`ml-auto h-10 shrink-0 rounded-xl border px-3.5 text-xs font-medium transition-colors ${
+            editing ? "border-accent bg-accent/10 text-chiffon" : "border-line bg-base/60 text-muted hover:text-ink"
           }`}
         >
           {editing ? "Close" : "Edit times"}
@@ -215,100 +230,6 @@ export function DeenCard({ userId, today, initialTimes, initial, pastDays, loadE
         )}
       </AnimatePresence>
 
-      {/* Prayers */}
-      <ul className="mt-3 space-y-2">
-        {PRAYERS.map((p) => {
-          const isNext = next !== null && !next.tomorrow && next.key === p.key;
-          const checked = log[p.key];
-          return (
-            <li key={p.key}>
-              <button
-                type="button"
-                onClick={() => toggle(p.key)}
-                aria-pressed={checked}
-                className={`relative flex h-[60px] w-full items-center gap-4 rounded-xl border px-4 text-left transition-colors ${
-                  isNext
-                    ? "border-accent/60 bg-accent/[0.07]"
-                    : "border-line bg-base/40 hover:bg-card-hover"
-                }`}
-              >
-                {isNext && (
-                  <motion.span
-                    layoutId="next-prayer-glow"
-                    className="pointer-events-none absolute inset-0 rounded-xl shadow-[0_0_28px_-8px_rgba(184,17,4,0.7)]"
-                    transition={{ type: "spring", stiffness: 300, damping: 30 }}
-                  />
-                )}
-                <Tick checked={checked} />
-                <span className="flex-1">
-                  <span
-                    className={`block text-[15px] font-medium transition-colors ${
-                      checked ? "text-muted line-through decoration-muted/50" : "text-ink"
-                    }`}
-                  >
-                    {p.name}
-                  </span>
-                  {isNext && (
-                    <span className="block text-[11px] font-medium uppercase tracking-wider text-accent-soft">
-                      Next
-                    </span>
-                  )}
-                </span>
-                <span
-                  className={`font-mono text-sm tabular-nums ${isNext ? "text-chiffon" : "text-muted"}`}
-                >
-                  {formatTime(times[p.key])}
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-
-      {/* Quran */}
-      <div className="mt-4 rounded-xl border border-line bg-base/40">
-        <button
-          type="button"
-          onClick={() => toggle("quran")}
-          aria-pressed={log.quran}
-          className="flex h-[60px] w-full items-center gap-4 rounded-xl px-4 text-left"
-        >
-          <Tick checked={log.quran} />
-          <span
-            className={`flex-1 text-[15px] font-medium transition-colors ${
-              log.quran ? "text-muted line-through decoration-muted/50" : "text-ink"
-            }`}
-          >
-            Quran
-          </span>
-          <AnimatePresence>
-            {noteState !== "idle" && (
-              <motion.span
-                key={noteState}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                className={`text-xs ${noteState === "error" ? "text-accent-soft" : "text-muted"}`}
-              >
-                {noteState === "saving" ? "Saving…" : noteState === "saved" ? "Saved" : "Not saved"}
-              </motion.span>
-            )}
-          </AnimatePresence>
-        </button>
-        <div className="px-4 pb-4">
-          <input
-            type="text"
-            value={log.quran_note}
-            maxLength={200}
-            onChange={(e) => onNoteChange(e.target.value)}
-            onBlur={(e) => saveNote(e.target.value)}
-            placeholder="Note (optional) — e.g. Surah Kahf, 2 pages"
-            aria-label="Quran note"
-            className="h-10 w-full rounded-lg border border-line bg-base px-3 text-sm text-ink outline-none transition placeholder:text-muted/50 focus:border-accent focus:ring-4 focus:ring-accent/15"
-          />
-        </div>
-      </div>
-
       <AnimatePresence>
         {error && (
           <motion.p
@@ -326,8 +247,42 @@ export function DeenCard({ userId, today, initialTimes, initial, pastDays, loadE
   );
 }
 
-// Panel with one time picker per prayer. Saves to `settings`, so every
-// device uses the same times.
+function Chip({
+  name,
+  sub,
+  checked,
+  highlight,
+  onClick,
+}: {
+  name: string;
+  sub: string;
+  checked: boolean;
+  highlight?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={checked}
+      aria-label={`${name}, ${sub}`}
+      className={`relative flex h-[74px] w-full flex-col items-center justify-center gap-1.5 rounded-xl border px-1 transition-colors ${
+        highlight ? "border-accent/60 bg-accent/[0.07]" : "border-line bg-base/40 hover:bg-card-hover"
+      }`}
+    >
+      {highlight && (
+        <span className="pointer-events-none absolute inset-0 rounded-xl shadow-[0_0_24px_-8px_rgba(184,17,4,0.7)]" />
+      )}
+      <Tick checked={checked} size={22} />
+      <span className="flex flex-col items-center leading-tight">
+        <span className={`text-[13px] font-medium ${checked ? "text-muted" : "text-ink"}`}>{name}</span>
+        <span className={`font-mono text-[10.5px] tabular-nums ${highlight ? "text-chiffon" : "text-muted"}`}>{sub}</span>
+      </span>
+    </button>
+  );
+}
+
+// One time picker per prayer. Saves to `settings`, so every device uses the same times.
 function EditTimes({
   times,
   onSave,
@@ -352,9 +307,7 @@ function EditTimes({
       <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
         {PRAYERS.map((p) => (
           <label key={p.key} className="block">
-            <span className="mb-1.5 block text-[11px] font-medium uppercase tracking-wider text-muted">
-              {p.name}
-            </span>
+            <span className="mb-1.5 block text-[11px] font-medium uppercase tracking-wider text-muted">{p.name}</span>
             <input
               type="time"
               required
@@ -366,11 +319,7 @@ function EditTimes({
         ))}
       </div>
       <div className="mt-4 flex justify-end gap-2">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="h-10 rounded-xl px-4 text-sm text-muted transition-colors hover:text-ink"
-        >
+        <button type="button" onClick={onCancel} className="h-10 rounded-xl px-4 text-sm text-muted transition-colors hover:text-ink">
           Cancel
         </button>
         <motion.button
@@ -386,46 +335,14 @@ function EditTimes({
   );
 }
 
-function Dot({ prayers, isToday }: { prayers: number; isToday: boolean }) {
-  const full = prayers === 5;
-  return (
-    <motion.span
-      initial={false}
-      animate={{ scale: full && isToday ? [1, 1.35, 1] : 1 }}
-      transition={{ duration: 0.4 }}
-      className={`relative block h-3 w-3 overflow-hidden rounded-full ${
-        isToday ? "ring-2 ring-chiffon/30 ring-offset-2 ring-offset-card" : ""
-      } ${full ? "bg-accent" : "bg-line"}`}
-    >
-      {/* partial days fill from the bottom */}
-      {!full && prayers > 0 && (
-        <motion.span
-          initial={false}
-          animate={{ height: `${(prayers / 5) * 100}%` }}
-          className="absolute inset-x-0 bottom-0 bg-accent/60"
-        />
-      )}
-    </motion.span>
-  );
-}
-
 // The next prayer from `now` — after Isha it's tomorrow's Fajr.
-function nextPrayer(
-  now: number | null,
-  today: string,
-  times: PrayerTimes,
-) {
+function nextPrayer(now: number | null, today: string, times: PrayerTimes) {
   if (now === null) return null;
   for (const p of PRAYERS) {
     const at = prayerInstant(today, times[p.key]);
     if (at > now) return { key: p.key, name: p.name, at, tomorrow: false };
   }
-  return {
-    key: "fajr" as PrayerKey,
-    name: "Fajr",
-    at: prayerInstant(addDays(today, 1), times.fajr),
-    tomorrow: true,
-  };
+  return { key: "fajr" as PrayerKey, name: "Fajr", at: prayerInstant(addDays(today, 1), times.fajr), tomorrow: true };
 }
 
 // Days in a row with all 5 prayers. Today only counts once it's complete.

@@ -7,9 +7,16 @@ import { createClient } from "@/lib/supabase/client";
 
 export type Task = { id: string; title: string; done: boolean; created_at: string };
 
-type Props = { userId: string; today: string; initial: Task[]; loadError: boolean };
+type Props = {
+  userId: string;
+  today: string;
+  initial: Task[];
+  loadError: boolean;
+  // "Now" card on the Command Center: the first open task is marked as what to do right now.
+  now?: boolean;
+};
 
-export function TasksCard({ userId, today, initial, loadError }: Props) {
+export function TasksCard({ userId, today, initial, loadError, now }: Props) {
   const supabase = useMemo(() => createClient(), []);
   const [tasks, setTasks] = useState<Task[]>(initial);
   const [title, setTitle] = useState("");
@@ -65,11 +72,14 @@ export function TasksCard({ userId, today, initial, loadError }: Props) {
   }
 
   const doneCount = tasks.filter((t) => t.done).length;
+  const nowId = now ? tasks.find((t) => !t.done)?.id : undefined;
 
   return (
-    <section className="rounded-2xl border border-line bg-card p-5 md:p-6">
+    <section
+      className={`rounded-2xl border bg-card p-5 md:p-6 ${now ? "border-accent/40 shadow-[0_0_40px_-20px_rgba(184,17,4,0.8)]" : "border-line"}`}
+    >
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-lg font-semibold tracking-tight text-ink">Tasks</h2>
+        <h2 className="text-lg font-semibold tracking-tight text-ink">{now ? "Now" : "Tasks"}</h2>
         {tasks.length > 0 && (
           <span className="text-sm tabular-nums text-muted">
             {doneCount}/{tasks.length} done
@@ -98,7 +108,9 @@ export function TasksCard({ userId, today, initial, loadError }: Props) {
       </form>
 
       {tasks.length === 0 ? (
-        <p className="mt-4 text-sm text-muted">No tasks yet. Add one above.</p>
+        <p className="mt-4 text-sm text-muted">
+          {now ? "No tasks yet. Add the one thing you'll do next — or start with Today's Moves." : "No tasks yet. Add one above."}
+        </p>
       ) : (
         <ul className="mt-3 space-y-2">
           <AnimatePresence initial={false}>
@@ -111,7 +123,11 @@ export function TasksCard({ userId, today, initial, loadError }: Props) {
                 exit={{ opacity: 0, height: 0, transition: { duration: 0.2 } }}
                 className="overflow-hidden"
               >
-                <div className="flex min-h-14 items-center gap-1 rounded-xl border border-line bg-base/40 pr-1">
+                <div
+                  className={`flex min-h-14 items-center gap-1 rounded-xl border pr-1 transition-colors ${
+                    task.id === nowId ? "border-accent/60 bg-accent/[0.07]" : "border-line bg-base/40"
+                  }`}
+                >
                   <button
                     type="button"
                     onClick={() => toggle(task)}
@@ -119,12 +135,17 @@ export function TasksCard({ userId, today, initial, loadError }: Props) {
                     className="flex min-h-14 min-w-0 flex-1 items-center gap-4 rounded-xl px-4 py-2 text-left"
                   >
                     <Tick checked={task.done} size={24} />
-                    <span
-                      className={`min-w-0 break-words text-[15px] transition-colors ${
-                        task.done ? "text-muted line-through decoration-muted/50" : "text-ink"
-                      }`}
-                    >
-                      {task.title}
+                    <span className="min-w-0">
+                      {task.id === nowId && (
+                        <span className="block text-[11px] font-medium uppercase tracking-wider text-accent-soft">Do this now</span>
+                      )}
+                      <span
+                        className={`block min-w-0 wrap-break-word text-[15px] transition-colors ${
+                          task.done ? "text-muted line-through decoration-muted/50" : "text-ink"
+                        }`}
+                      >
+                        {task.title}
+                      </span>
                     </span>
                   </button>
                   <motion.button
@@ -143,6 +164,10 @@ export function TasksCard({ userId, today, initial, loadError }: Props) {
             ))}
           </AnimatePresence>
         </ul>
+      )}
+
+      {now && tasks.length > 0 && !nowId && (
+        <p className="mt-3 text-sm text-chiffon">All tasks done. Next: Today&apos;s Moves ↓</p>
       )}
 
       <AnimatePresence>

@@ -1,6 +1,6 @@
 # PROGRESS — what exists now
 
-Updated after each step of `FINAL-PLAN.md`. Last update: **Any country + live ₹ rates** (2026-12-08).
+Updated after each step of `FINAL-PLAN.md`. Last update: **Step C — Command Center** (2026-12-08).
 
 ## Done
 
@@ -10,11 +10,20 @@ Updated after each step of `FINAL-PLAN.md`. Last update: **Any country + live �
 | A | Audit of the cut-off UPGRADE step 7 + follow-ups finished |
 | B | Leads that close deals: IN/US/CA, niche, source, deal value, Proposal stage, lost reason, message templates, filters |
 | B+ | Any country (searchable, flag + name, auto-currency), any currency code, live ₹ rates cached daily, "≈ ₹…" under every foreign amount |
+| C | Command Center home page: Now, Deen row, targets rings, Today's Moves, goal tracker, money waiting, pipeline, gone cold + monthly goals |
 
 ## Pages
 
 - `/login` — email + password (Supabase).
-- `/` — Today: Deen card (5 prayers + Quran, editable times), counters (manual WhatsApp/calls/emails), **Follow-ups today** (They replied first → overdue → today, with badges + last contact), tasks.
+- `/` — **Command Center** (nav: Home). Greeting by IST time + date. Phone: one column 1→8. Laptop: actions left, money right. All data loaded once per request (`components/home/load-home.ts`, React `cache`), each card streams with its own skeleton.
+  1. **Now** — today's tasks; first open one is highlighted "Do this now" (time blocks come in Step D).
+  2. **Deen row** — 5 prayers + Quran as tick chips with today's times, next prayer countdown, streak, Edit times, Quran note (shows once Quran is ticked). Reloads itself at 12 AM IST.
+  3. **Today's targets** — animated rings: Messages (WhatsApp + email + demo/proposal sent) vs WhatsApp+email targets, Calls vs call target, Follow-ups cleared X/Y. Counted from today's `activities`; "+ Add extra" adds manual counts (saved in `daily_work`).
+  4. **Today's Moves** — They replied → overdue (oldest first) → due today. One-tap WhatsApp (template filled in) / Call / Email logs the activity, sets next follow-up, the lead slides out and the rings fill. Tap the name → opens the lead.
+  5. **Goal tracker** — ₹ paid this month vs this month's goal, days left, "Need ₹X more = Y deals at your average deal size" (avg of won leads → else paid website payments → else open leads), ₹/day.
+  6. **Money waiting** — pending payments (overdue in amber) + open proposals (biggest first, "Sent Nd ago"), total in ₹.
+  7. **Pipeline** — count + ₹ per stage (New → Won), tap → `/leads?stage=…`.
+  8. **Gone cold** — open leads with no contact 7+ days (not already in Today's Moves), quietest first.
 - `/leads` — board (desktop, 6 columns, drag + drop) / tabs (phone). Stages **New → Talking → Demo sent → Proposal sent → Won / Lost**, each with count + ₹ value (proposal price, else deal estimate, converted to INR).
   - Filters: country (All + flags of countries you actually have leads in), niche, stage (desktop), **Your move**, **Overdue**, Clear. Search covers name, contact, niche, city, source, phone, email, notes.
   - URL filters for links: `/leads?lead=<id>`, `?stage=proposal`, `?filter=overdue|your-move`.
@@ -24,7 +33,7 @@ Updated after each step of `FINAL-PLAN.md`. Last update: **Any country + live �
   - Picking a country picks its currency (can still change it). WhatsApp/call links add that country's dial code.
   - **≈ ₹** in small grey under every foreign amount: panel header line, deal value, website price, care plan, lead cards. Column totals are ₹ at live rates.
   - **Templates** button → add/edit/delete WhatsApp + email templates (first message, follow-up 1/2/3, proposal follow-up, other) with `{name}` `{business}` `{demo_url}` `{city}` `{niche}` `{price}` + live preview. "Add starter templates" adds 6 ready ones.
-- `/money` — income vs goal, payments (any currency, ≈ ₹ under foreign amounts), care plans, settings modal (goal, targets, **"Rates updated: <time>" + Refresh**, "Rates by ExchangeRate-API" credit). Manual USD/CAD rate fields removed.
+- `/money` — income vs this month's goal (from `monthly_goals`; saving the goal in Settings saves it for this month too), payments (any currency, ≈ ₹ under foreign amounts), care plans, settings modal (goal, targets, **"Rates updated: <time>" + Refresh**, "Rates by ExchangeRate-API" credit). Manual USD/CAD rate fields removed.
 
 ## Currency rates (`lib/fx.ts`)
 
@@ -53,7 +62,8 @@ Updated after each step of `FINAL-PLAN.md`. Last update: **Any country + live �
   - `001_followups.sql` — lead tracking columns + `activities` table (RLS).
   - `002_leads_deals.sql` — country CA, stage `proposal`, CAD everywhere, `niche`, `source`, `lost_reason`, `quote_sent_at`, `settings.cad_to_inr`, activity `proposal_sent`, `message_templates` table (RLS).
   - `003_any_country_fx.sql` — any ISO country / currency code (checks loosened), `fx_rates` table (RLS).
-- Tables: `deen_log`, `daily_work`, `tasks`, `leads`, `payments`, `settings`, `activities`, `message_templates`, `fx_rates`.
+  - `004_monthly_goals.sql` — `monthly_goals` (`month` 'YYYY-MM', `goal_inr`, RLS), December 2026 = ₹1,00,000. Without it the app falls back to `settings.monthly_goal_inr`.
+- Tables: `deen_log`, `daily_work`, `tasks`, `leads`, `payments`, `settings`, `activities`, `message_templates`, `fx_rates`, `monthly_goals`.
 
 ## Key files
 
@@ -65,8 +75,12 @@ Updated after each step of `FINAL-PLAN.md`. Last update: **Any country + live �
 - `components/ui/search-select.tsx` — searchable dropdown (country, currency).
 - `lib/templates.ts` — template kinds, variables, fill, suggested template, starter set.
 - `components/leads/` — board, card, panel, `lead-timeline.tsx` (follow-up block + timeline), `lead-badge.tsx`, `templates-panel.tsx` (manage templates), `template-sender.tsx` (send from a lead).
-- `components/work/follow-ups-card.tsx` — Today follow-ups list.
+- `lib/home.ts` — Command Center rules: what's due, Moves order, gone cold, average deal, pipeline, greeting.
+- `lib/goals.ts` — load / save this month's goal.
+- `components/home/` — `load-home.ts` (one cached loader), `action-board.tsx` (targets + Today's Moves, shared state), `action-side.tsx` (Now + Moves sections), `money-side.tsx` (goal, money waiting, pipeline, gone cold), `animated.tsx` (Ring, Bar, CountUp).
+- `components/deen/deen-row.tsx` — compact Deen row. `components/work/tasks-card.tsx` — tasks (`now` mode for the Now card).
+- Removed (replaced by the Command Center): old Deen card, Work counters card, Follow-ups today card.
 
 ## Next
 
-Step C — Command Center (home page: Now card, Deen row, targets, Today's Moves, goal tracker, money waiting, pipeline, gone cold).
+Step D — Daily schedule, tasks and the 12 AM reset (Now card with time blocks, carry over, Day Score).

@@ -20,6 +20,7 @@ import {
   type Rates,
   type Settings,
 } from "@/lib/money";
+import { saveMonthGoal } from "@/lib/goals";
 import { createClient } from "@/lib/supabase/client";
 import { IncomeChart } from "./income-chart";
 import { PaymentPanel } from "./payment-panel";
@@ -160,6 +161,8 @@ export function MoneyBoard({ userId, today, initialPayments, initialSettings, in
   async function saveSettings(next: Settings): Promise<string | null> {
     const { error } = await supabase.from("settings").upsert({ user_id: userId, ...next }, { onConflict: "user_id" });
     if (error) return "Couldn't save settings — check your connection.";
+    // The goal is stored per month too (the home page reads this month's).
+    await saveMonthGoal(supabase, userId, thisMonth, next.monthly_goal_inr);
     setSettings(next);
     closeSettings();
     return null;

@@ -219,13 +219,25 @@ create table if not exists public.fx_rates (
 );
 
 -- =====================================================================
+-- Step C — monthly goals (supabase/migrations/004_monthly_goals.sql)
+-- =====================================================================
+create table if not exists public.monthly_goals (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  month       text not null check (month ~ '^[0-9]{4}-[0-9]{2}$'), -- e.g. '2026-12'
+  goal_inr    numeric(12, 2) not null check (goal_inr >= 0),
+  created_at  timestamptz not null default now(),
+  unique (user_id, month)
+);
+
+-- =====================================================================
 -- Row Level Security: only the owner can read/write their own rows
 -- =====================================================================
 do $$
 declare
   t text;
 begin
-  foreach t in array array['deen_log', 'daily_work', 'tasks', 'leads', 'payments', 'settings', 'activities', 'message_templates', 'fx_rates']
+  foreach t in array array['deen_log', 'daily_work', 'tasks', 'leads', 'payments', 'settings', 'activities', 'message_templates', 'fx_rates', 'monthly_goals']
   loop
     execute format('alter table public.%I enable row level security', t);
     execute format('drop policy if exists "owner_all" on public.%I', t);
@@ -266,3 +278,8 @@ create trigger on_auth_user_created
 insert into public.settings (user_id)
 select id from auth.users
 on conflict (user_id) do nothing;
+
+-- December 2026 goal: first ₹1,00,000.
+insert into public.monthly_goals (user_id, month, goal_inr)
+select id, '2026-12', 100000 from auth.users
+on conflict (user_id, month) do nothing;

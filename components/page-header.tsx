@@ -1,4 +1,4 @@
-export function PageHeader({ eyebrow, title }: { eyebrow?: React.ReactNode; title: string }) {
+export function PageHeader({ eyebrow, title }: { eyebrow?: React.ReactNode; title: React.ReactNode }) {
   return (
     <header className="mb-8 md:mb-10">
       {eyebrow && <div className="h-5 text-sm text-muted">{eyebrow}</div>}

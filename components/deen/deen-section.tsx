@@ -3,7 +3,7 @@ import { addDays, todayISO } from "@/lib/date";
 import { DEFAULT_PRAYER_TIMES } from "@/lib/config";
 import { EMPTY_LOG, PRAYERS, prayersDone, type DeenLog, type PrayerTimes } from "@/lib/deen";
 import { createClient } from "@/lib/supabase/server";
-import { DeenCard, type DayDots } from "./deen-card";
+import { DeenRow, type DayDots } from "./deen-row";
 
 // How far back we look to count the streak.
 const STREAK_LOOKBACK_DAYS = 60;
@@ -57,7 +57,7 @@ export async function DeenSection() {
   }
 
   return (
-    <DeenCard
+    <DeenRow
       userId={userId}
       today={today}
       initialTimes={times}
@@ -70,20 +70,18 @@ export async function DeenSection() {
 
 export function DeenSkeleton() {
   return (
-    <div className="rounded-2xl border border-line bg-card p-5 md:p-6">
+    <div className="@container rounded-2xl border border-line bg-card p-5 md:p-6">
       <div className="flex items-center justify-between">
-        <div className="h-5 w-16 rounded-full bg-line/80" />
-        <div className="h-4 w-12 rounded-full bg-line/60" />
+        <div className="h-5 w-20 rounded-full bg-line/80" />
+        <div className="h-4 w-28 rounded-full bg-line/60" />
       </div>
-      <div className="mt-5 flex gap-2">
-        {Array.from({ length: 7 }).map((_, i) => (
-          <div key={i} className="h-3 w-3 rounded-full bg-line/70" />
-        ))}
-      </div>
-      <div className="mt-6 space-y-2.5">
+      <div className="mt-4 grid grid-cols-3 gap-2 @md:grid-cols-6">
         {Array.from({ length: 6 }).map((_, i) => (
-          <div key={i} className="h-[60px] rounded-xl bg-line/40" />
+          <div key={i} className="h-[74px] rounded-xl bg-line/40" />
         ))}
+      </div>
+      <div className="mt-3 flex justify-end">
+        <div className="h-10 w-24 rounded-xl bg-line/40" />
       </div>
     </div>
   );

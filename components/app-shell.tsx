@@ -8,7 +8,7 @@ import { LogoutButton } from "./logout-button";
 import { LeadsIcon, MoneyIcon, TodayIcon } from "./nav-icons";
 
 const NAV = [
-  { href: "/", label: "Today", Icon: TodayIcon },
+  { href: "/", label: "Home", Icon: TodayIcon },
   { href: "/leads", label: "Leads", Icon: LeadsIcon },
   { href: "/money", label: "Money", Icon: MoneyIcon },
 ] as const;
