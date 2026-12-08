@@ -1,6 +1,6 @@
 # PROGRESS — what exists now
 
-Updated after each step of `FINAL-PLAN.md`. Last update: **Step E — Meetings** (2026-12-08).
+Updated after each step of `FINAL-PLAN.md`. Last update: **Step G — Money + weekly review** (2026-12-08). Step F (push notifications) skipped for now.
 
 ## Done
 
@@ -13,6 +13,8 @@ Updated after each step of `FINAL-PLAN.md`. Last update: **Step E — Meetings**
 | C | Command Center home page: Now, Deen row, targets rings, Today's Moves, goal tracker, money waiting, pipeline, gone cold + monthly goals |
 | D | `/schedule`: editable time blocks (tied to prayer times), tasks with time + priority, Carry over, 12 AM reset, Day Score + 7-day streak |
 | E | Meetings: book from a lead or `/meetings`, IST + client time, Meetings today on Home (countdown + Join), outcome → move stage |
+| F | **Skipped for now** (push notifications) |
+| G | `/review` weekly review (this week vs last week, ↑/↓, week arrows), CSV backup (.zip), `leads.won_at` |
 
 ## Pages
 
@@ -47,6 +49,11 @@ Updated after each step of `FINAL-PLAN.md`. Last update: **Step E — Meetings**
   - **Book form**: lead (searchable), title ("Call with <business>"), **their timezone** (searchable, picked from the lead's country: US → Eastern, Canada → Toronto; changeable), **time typed in IST or their time** (switching keeps the same moment), date + time, live preview "9:30 PM IST · 11:00 AM EST", length 15/30/45/60, meeting link, notes. Daylight saving handled.
   - Lead panel → **Meetings** section (after the timeline): this lead's meetings, "+ Book meeting" inline (reuses their last timezone), same outcome + stage buttons.
   - Outcome **done** → "Meeting" on the lead's timeline, lead = Your move + follow-up today (shows in Today's Moves). **No-show** → note on the timeline.
+- `/review` (nav: sidebar on laptop, **More → Weekly review** on phone) — one screenshot-ready card for a week (Mon–Sun IST), ‹ › to older weeks (`?week=YYYY-MM-DD`).
+  - Tiles: **Messages**, **Calls** (activities + manual extras), **Replies** ("They replied" taps), **Reply rate** (leads that replied ÷ leads messaged/called, "X of Y leads"), **Meetings** (outcome done, + no-shows), **Proposals** (Proposal sent), **Wins** (leads with `won_at` in the week, + ₹ deal value), **Income** (payments paid in the week, ₹ at live rates), **Day Score avg** (saved day scores), **Best niche** (most wins → most replies → best reply rate).
+  - Each tile: ↑ / ↓ change (chiffon up, red down) + "was X". Week still running → compared with the **same days** of last week ("So far (Mon–Tue) vs the same days last week"); past weeks → full week before.
+  - **Backup** card at the bottom.
+- **Backup** — "Download backup" (on `/review` and in Money → Settings) → `GET /api/backup` → `dopeorca-backup-YYYY-MM-DD.zip` with `leads.csv`, `activities.csv` (+ business name), `payments.csv`. All columns, UTF-8 (Excel-safe ₹), signed-in only. Zip written by `lib/backup.ts` (no library).
 - `/money` — income vs this month's goal (from `monthly_goals`; saving the goal in Settings saves it for this month too), payments (any currency, ≈ ₹ under foreign amounts), care plans, settings modal (goal, targets, **"Rates updated: <time>" + Refresh**, "Rates by ExchangeRate-API" credit). Manual USD/CAD rate fields removed.
 
 ## Currency rates (`lib/fx.ts`)
@@ -89,6 +96,7 @@ Updated after each step of `FINAL-PLAN.md`. Last update: **Step E — Meetings**
   - `003_any_country_fx.sql` — any ISO country / currency code (checks loosened), `fx_rates` table (RLS).
   - `004_monthly_goals.sql` — `monthly_goals` (`month` 'YYYY-MM', `goal_inr`, RLS), December 2026 = ₹1,00,000. Without it the app falls back to `settings.monthly_goal_inr`.
   - `006_meetings.sql` — `meetings` (`lead_id`, `title`, `starts_at` timestamptz, `duration` minutes, `link`, `client_timezone` IANA, `notes`, `outcome` scheduled/done/no_show). RLS. Without it: `/meetings` shows a setup note, Home hides the card.
+  - `007_won_at.sql` — `leads.won_at` (timestamptz) set by a trigger whenever a lead moves to Won (cleared if moved out); existing Won leads backfilled with last contact / created date. Without it: Wins show 0 + "Run migration 007".
   - `005_schedule.sql` — `tasks.time` ('HH:MM'), `tasks.priority` (high/normal/low), `time_blocks` (`title`, `start_time`/`end_time` = 'HH:MM' or prayer key, `category`), `day_scores` (`date`, `score` + 4 parts). RLS. Without it: default plan shown read-only, tasks without time/priority, scores computed but not saved.
 - Tables: `deen_log`, `daily_work`, `tasks`, `leads`, `payments`, `settings`, `activities`, `message_templates`, `fx_rates`, `monthly_goals`, `time_blocks`, `day_scores`, `meetings`.
 
@@ -112,9 +120,11 @@ Updated after each step of `FINAL-PLAN.md`. Last update: **Step E — Meetings**
 - `components/schedule/` — `now-card.tsx`, `task-list.tsx` (tasks + Carry over, `now` / `full`), `schedule-board.tsx` (plan + block editor), `day-score-card.tsx`, `schedule-section.tsx`, `use-now.ts` (ticking clock + midnight refresh).
 - `lib/meetings.ts` — Meeting type, timezones (country → zone, abbreviations, all-zones list), wall time ↔ moment, "IST · client" label, phase + countdown, `fetchMeetings`, `saveOutcome`, `moveStage`.
 - `components/meetings/` — `meeting-editor.tsx` (book/edit, inline or in a slide-over), `meeting-item.tsx` (row: countdown, Join, outcome, stage), `use-meetings.ts` (state + actions), `meetings-today.tsx` (Home card), `meetings-board.tsx` + `meetings-section.tsx` (`/meetings`). `components/leads/lead-meetings.tsx` (lead panel).
-- `components/app-shell.tsx` — mobile bottom nav: Home, Leads, Schedule, Money + **More** (Meetings).
+- `lib/review.ts` — week start (Monday), ranges (same-days compare), `weekStats`, best niche. `lib/backup.ts` — CSV + tiny zip writer.
+- `components/review/` — `review-section.tsx` (server loader), `review-board.tsx` (card + tiles), `backup-button.tsx`. `app/api/backup/route.ts`.
+- `components/app-shell.tsx` — mobile bottom nav: Home, Leads, Schedule, Money + **More** (Meetings, Weekly review).
 - Removed (replaced by the Command Center): old Deen card, Work counters card, Follow-ups today card.
 
 ## Next
 
-Step F — Push notifications (morning brief, follow-ups due, meeting reminder 30 min before, evening recap).
+Step H — Final polish (quick-add lead, confetti, skeletons/empty states). Step F (push notifications) is still open.

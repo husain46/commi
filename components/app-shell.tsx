@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Logo } from "./logo";
 import { LogoutButton } from "./logout-button";
-import { LeadsIcon, MeetingsIcon, MoneyIcon, MoreIcon, ScheduleIcon, TodayIcon } from "./nav-icons";
+import { LeadsIcon, MeetingsIcon, MoneyIcon, MoreIcon, ReviewIcon, ScheduleIcon, TodayIcon } from "./nav-icons";
 
 const NAV = [
   { href: "/", label: "Home", Icon: TodayIcon },
@@ -16,8 +16,11 @@ const NAV = [
 ] as const;
 
 // Less used pages: in the sidebar on laptop, under "More" on phone.
-const MORE = [{ href: "/meetings", label: "Meetings", Icon: MeetingsIcon }] as const;
-const SIDEBAR = [...NAV.slice(0, 3), ...MORE, NAV[3]];
+const MORE = [
+  { href: "/meetings", label: "Meetings", Icon: MeetingsIcon },
+  { href: "/review", label: "Weekly review", Icon: ReviewIcon },
+] as const;
+const SIDEBAR = [...NAV.slice(0, 3), MORE[0], NAV[3], MORE[1]];
 
 const pillSpring = { type: "spring", stiffness: 420, damping: 34 } as const;
 

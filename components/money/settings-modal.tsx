@@ -2,6 +2,7 @@
 
 import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
+import { BackupButton } from "@/components/review/backup-button";
 import { Field, MoneyInput, inputClass, parseMoney } from "@/components/ui/form";
 import { refreshRates } from "@/lib/fx-actions";
 import { formatMoney, ratesUpdatedLabel, type FxSnapshot, type Settings } from "@/lib/money";
@@ -168,6 +169,14 @@ export function SettingsModal({
             {numberInput("whatsapps", "WhatsApps")}
             {numberInput("calls", "Calls")}
             {numberInput("emails", "Emails")}
+          </div>
+
+          <div className="mt-5 flex items-center justify-between gap-3 rounded-xl border border-line bg-base/60 p-3.5">
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-muted">Backup</p>
+              <p className="mt-0.5 text-sm text-ink">Leads, activities, payments (CSV)</p>
+            </div>
+            <BackupButton />
           </div>
 
           {error && (

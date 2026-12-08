@@ -72,6 +72,14 @@ export function MeetingsIcon({ className }: IconProps) {
   );
 }
 
+export function ReviewIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M4 20V10M10 20V4M16 20v-7M21 20H3" />
+    </svg>
+  );
+}
+
 export function MoreIcon({ className }: IconProps) {
   return (
     <svg {...base} className={className}>
