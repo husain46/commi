@@ -26,7 +26,8 @@ import { confetti } from "@/lib/confetti";
 import { createClient } from "@/lib/supabase/client";
 import { openQuickAdd } from "@/components/quick-add-lead";
 import { LeadCard } from "./lead-card";
-import { CloseIcon, PlusIcon, SearchIcon, WhatsAppIcon } from "./lead-icons";
+import { ImportPanel } from "./import-panel";
+import { CloseIcon, PlusIcon, SearchIcon, UploadIcon, WhatsAppIcon } from "./lead-icons";
 import { LeadPanel } from "./lead-panel";
 import { TemplatesPanel } from "./templates-panel";
 
@@ -74,6 +75,7 @@ export function LeadsBoard({ userId, today, initial, templates: initialTemplates
   const [tab, setTab] = useState<LeadStatus>("new");
   const [panel, setPanel] = useState<PanelState>(null);
   const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [dragId, setDragId] = useState<string | null>(null);
   const [overCol, setOverCol] = useState<LeadStatus | null>(null);
   const [error, setError] = useState<string | null>(
@@ -271,6 +273,12 @@ export function LeadsBoard({ userId, today, initial, templates: initialTemplates
     if (window.location.search.includes("lead=")) window.history.replaceState(null, "", "/leads");
   }, []);
   const closeTemplates = useCallback(() => setTemplatesOpen(false), []);
+  const closeImport = useCallback(() => setImportOpen(false), []);
+  // Imported leads go straight onto the board (New).
+  const addImported = useCallback((added: Lead[]) => {
+    setLeads((ls) => [...added, ...ls.filter((l) => !added.some((a) => a.id === l.id))]);
+    setTab("new");
+  }, []);
 
   function clearFilters() {
     setCountry("all");
@@ -321,6 +329,17 @@ export function LeadsBoard({ userId, today, initial, templates: initialTemplates
           >
             <WhatsAppIcon />
             <span className="hidden sm:inline">Templates</span>
+          </motion.button>
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.95 }}
+            onClick={() => setImportOpen(true)}
+            aria-label="Import leads from CSV"
+            title="Import leads from CSV"
+            className="flex h-11 shrink-0 items-center gap-2 rounded-xl border border-line bg-card px-3 text-sm font-medium text-muted transition-colors hover:text-ink sm:px-4"
+          >
+            <UploadIcon />
+            <span className="hidden sm:inline">Import</span>
           </motion.button>
           <motion.button
             type="button"
@@ -635,6 +654,16 @@ export function LeadsBoard({ userId, today, initial, templates: initialTemplates
             templates={templates}
             onChange={setTemplates}
             onClose={closeTemplates}
+          />
+        )}
+        {importOpen && (
+          <ImportPanel
+            key="import"
+            existing={leads}
+            today={today}
+            rates={rates}
+            onImported={addImported}
+            onClose={closeImport}
           />
         )}
       </AnimatePresence>
