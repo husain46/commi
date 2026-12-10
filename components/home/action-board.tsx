@@ -3,10 +3,12 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { openQuickAdd } from "@/components/quick-add-lead";
 import Link from "next/link";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { LeadBadgeChip } from "@/components/leads/lead-badge";
 import { MailIcon, PhoneIcon, WhatsAppIcon } from "@/components/leads/lead-icons";
+import { useNow } from "@/components/schedule/use-now";
 import {
+  activityLabel,
   followUpCountLabel,
   isRepeatTap,
   lastContactLabel,
@@ -14,19 +16,26 @@ import {
   logActivity,
   type ActivityType,
 } from "@/lib/activity";
+import { TIMEZONE } from "@/lib/config";
 import { daysBetween } from "@/lib/date";
-import { MESSAGE_TYPES, isDue, sortMoves } from "@/lib/home";
+import { MESSAGE_TYPES, OUTREACH_TYPES, isDue, sortMoves, startOfDayISO } from "@/lib/home";
 import { countryInfo, mailLink, statusLabel, telLink, whatsappLink, type Lead } from "@/lib/leads";
 import { createClient } from "@/lib/supabase/client";
+import { PACE_START, RINGS, dayProgress, expectedByNow, isHit, type RingKey, type RingTargets } from "@/lib/targets";
 import { pickTemplate, templateLink, type Template } from "@/lib/templates";
+import { formatTime } from "@/lib/deen";
 import { Ring } from "./animated";
-import type { Extras } from "./load-home";
+import type { Extras, FeedItem } from "./load-home";
 
 type Props = {
   userId: string;
   today: string;
-  targets: { messages: number; calls: number };
-  logged: { messages: number; calls: number; cleared: number };
+  targets: RingTargets;
+  streaks: RingTargets;
+  targetsUpgraded: boolean;
+  feed: FeedItem[];
+  prior: string[];
+  newLeadIds: string[];
   extras: Extras;
   moves: Lead[];
   templates: Template[];
@@ -34,22 +43,41 @@ type Props = {
 };
 
 const SHOW_FIRST = 6;
+const FEED_FIRST = 6;
 
-export function ActionBoard({ userId, today, targets, logged, extras: initialExtras, moves, templates, loadError }: Props) {
+export function ActionBoard({
+  userId,
+  today,
+  targets,
+  streaks,
+  targetsUpgraded,
+  feed: initialFeed,
+  prior: initialPrior,
+  newLeadIds: initialNewLeads,
+  extras: initialExtras,
+  moves,
+  templates,
+  loadError,
+}: Props) {
   const supabase = useMemo(() => createClient(), []);
   const [leads, setLeads] = useState<Lead[]>(moves);
   const [done, setDone] = useState<Set<string>>(new Set());
-  const [counts, setCounts] = useState(logged);
+  const [feed, setFeed] = useState<FeedItem[]>(initialFeed);
+  const [prior, setPrior] = useState<Set<string>>(() => new Set(initialPrior));
+  const [newLeads, setNewLeads] = useState<Set<string>>(() => new Set(initialNewLeads));
   const [extras, setExtras] = useState<Extras>(initialExtras);
   const [showAll, setShowAll] = useState(false);
+  const [live, setLive] = useState(false);
   const [error, setError] = useState<string | null>(loadError ? "Couldn't load your leads. Refresh to try again." : null);
 
   // Fresh server data (after a refresh / coming back to the page) replaces local state.
-  const [prev, setPrev] = useState({ moves, logged, initialExtras });
-  if (prev.moves !== moves || prev.logged !== logged || prev.initialExtras !== initialExtras) {
-    setPrev({ moves, logged, initialExtras });
+  const [prev, setPrev] = useState({ moves, initialFeed, initialExtras });
+  if (prev.moves !== moves || prev.initialFeed !== initialFeed || prev.initialExtras !== initialExtras) {
+    setPrev({ moves, initialFeed, initialExtras });
     setLeads(moves);
-    setCounts(logged);
+    setFeed(initialFeed);
+    setPrior(new Set(initialPrior));
+    setNewLeads(new Set(initialNewLeads));
     setExtras(initialExtras);
     setDone(new Set());
   }
@@ -57,22 +85,82 @@ export function ActionBoard({ userId, today, targets, logged, extras: initialExt
   const list = sortMoves(leads.filter((l) => !done.has(l.id) && isDue(l, today)));
   const visible = showAll ? list : list.slice(0, SHOW_FIRST);
 
+  // ---------- live: activities + new leads from any device (Supabase Realtime) ----------
+  const dayStartMs = useMemo(() => new Date(startOfDayISO(today)).getTime(), [today]);
+  useEffect(() => {
+    if (!userId) return;
+    const channel = supabase
+      .channel(`home-live-${userId}`)
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "activities", filter: `user_id=eq.${userId}` },
+        (payload) => {
+          const row = payload.new as Omit<FeedItem, "lead_name">;
+          if (new Date(row.created_at).getTime() < dayStartMs) return;
+          let known = false;
+          setFeed((f) => {
+            if (f.some((x) => x.id === row.id)) {
+              known = true;
+              return f;
+            }
+            // Logged on this device a moment ago → swap the placeholder for the real row.
+            const temp = f.findIndex((x) => x.id.startsWith("temp-") && x.lead_id === row.lead_id && x.type === row.type);
+            if (temp >= 0) {
+              known = true;
+              return f.map((x, i) => (i === temp ? { ...x, id: row.id, created_at: row.created_at } : x));
+            }
+            return [{ ...row, lead_name: f.find((x) => x.lead_id === row.lead_id)?.lead_name ?? null }, ...f];
+          });
+          if (known) return;
+          // From another device: fill in the name + whether it's a follow-up.
+          void (async () => {
+            const [lead, before] = await Promise.all([
+              supabase.from("leads").select("clinic_name").eq("id", row.lead_id).maybeSingle(),
+              supabase
+                .from("activities")
+                .select("id")
+                .eq("lead_id", row.lead_id)
+                .lt("created_at", new Date(dayStartMs).toISOString())
+                .limit(1),
+            ]);
+            const name = (lead.data?.clinic_name as string | undefined) ?? null;
+            if (name) setFeed((f) => f.map((x) => (x.lead_id === row.lead_id && !x.lead_name ? { ...x, lead_name: name } : x)));
+            if ((before.data ?? []).length) setPrior((p) => (p.has(row.lead_id) ? p : new Set(p).add(row.lead_id)));
+          })();
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "leads", filter: `user_id=eq.${userId}` },
+        (payload) => {
+          const row = payload.new as { id: string; created_at: string };
+          if (new Date(row.created_at).getTime() < dayStartMs) return;
+          setNewLeads((s) => (s.has(row.id) ? s : new Set(s).add(row.id)));
+        },
+      )
+      .subscribe((status) => setLive(status === "SUBSCRIBED"));
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [supabase, userId, dayStartMs]);
+
   // ---------- one-tap contact ----------
+  const tempId = useRef(0);
   async function contact(lead: Lead, type: ActivityType, note?: string) {
     if (isRepeatTap(lead, type)) return;
-    const wasFollowUp = Boolean(lead.last_contacted_at);
-    const bump = (sign: 1 | -1) =>
-      setCounts((c) => ({
-        messages: c.messages + (MESSAGE_TYPES.includes(type) ? sign : 0),
-        calls: c.calls + (type === "call" ? sign : 0),
-        cleared: c.cleared + (wasFollowUp ? sign : 0),
-      }));
+    const id = `temp-${++tempId.current}`;
     setError(null);
     setDone((d) => new Set(d).add(lead.id));
-    bump(1);
+    setFeed((f) => [
+      { id, lead_id: lead.id, type, note: note ?? null, created_at: new Date().toISOString(), lead_name: lead.clinic_name },
+      ...f,
+    ]);
+    if (lead.last_contacted_at && new Date(lead.last_contacted_at).getTime() < dayStartMs) {
+      setPrior((p) => new Set(p).add(lead.id));
+    }
     const res = await logActivity(supabase, lead, type, note ?? null);
     if ("error" in res) {
-      bump(-1);
+      setFeed((f) => f.filter((x) => x.id !== id));
       setDone((d) => {
         const n = new Set(d);
         n.delete(lead.id);
@@ -81,6 +169,12 @@ export function ActionBoard({ userId, today, targets, logged, extras: initialExt
       setError(res.error);
       return;
     }
+    const real = res.activity;
+    setFeed((f) =>
+      f.some((x) => x.id === real.id)
+        ? f.filter((x) => x.id !== id)
+        : f.map((x) => (x.id === id ? { ...x, id: real.id, created_at: real.created_at } : x)),
+    );
     setLeads((ls) => ls.map((l) => (l.id === lead.id ? res.lead : l)));
   }
 
@@ -106,18 +200,24 @@ export function ActionBoard({ userId, today, targets, logged, extras: initialExt
     }, 400);
   }
 
-  const messages = counts.messages + extras.whatsapps + extras.emails;
-  const calls = counts.calls + extras.calls;
-  const followUpsTotal = counts.cleared + list.length;
+  // ---------- today's numbers, worked out from the live activity list ----------
+  const followUpIds = new Set(feed.filter((a) => OUTREACH_TYPES.includes(a.type) && prior.has(a.lead_id)).map((a) => a.lead_id));
+  const values: RingTargets = {
+    messages: feed.filter((a) => MESSAGE_TYPES.includes(a.type)).length + extras.whatsapps + extras.emails,
+    calls: feed.filter((a) => a.type === "call").length + extras.calls,
+    follow_ups: followUpIds.size,
+    new_leads: newLeads.size,
+  };
 
   return (
     <div className="space-y-5">
       <TargetsCard
-        messages={messages}
-        calls={calls}
-        cleared={counts.cleared}
+        today={today}
+        values={values}
         targets={targets}
-        followUpsTotal={followUpsTotal}
+        streaks={streaks}
+        stillDue={list.length}
+        upgraded={targetsUpgraded}
         extras={extras}
         onExtra={changeExtra}
       />
@@ -188,6 +288,8 @@ export function ActionBoard({ userId, today, targets, logged, extras: initialExt
           )}
         </AnimatePresence>
       </section>
+
+      <ActivityFeed feed={feed} prior={prior} live={live} />
     </div>
   );
 }
@@ -201,23 +303,29 @@ const EXTRA_ROWS: { key: keyof Extras; label: string }[] = [
 ];
 
 function TargetsCard({
-  messages,
-  calls,
-  cleared,
+  today,
+  values,
   targets,
-  followUpsTotal,
+  streaks,
+  stillDue,
+  upgraded,
   extras,
   onExtra,
 }: {
-  messages: number;
-  calls: number;
-  cleared: number;
-  targets: { messages: number; calls: number };
-  followUpsTotal: number;
+  today: string;
+  values: RingTargets;
+  targets: RingTargets;
+  streaks: RingTargets;
+  stillDue: number;
+  upgraded: boolean;
   extras: Extras;
   onExtra: (key: keyof Extras, delta: number) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const now = useNow(60_000);
+  const progress = now === null ? null : dayProgress(now, today);
+  const rings = upgraded ? RINGS : RINGS.filter((r) => r.key === "messages" || r.key === "calls" || r.key === "follow_ups");
+
   return (
     <section className="rounded-2xl border border-line bg-card p-5 md:p-6">
       <div className="flex items-baseline justify-between gap-3">
@@ -232,12 +340,25 @@ function TargetsCard({
         </button>
       </div>
 
-      <div className="mt-5 grid grid-cols-3 gap-2">
-        <Ring value={messages} max={targets.messages} label="Messages" />
-        <Ring value={calls} max={targets.calls} label="Calls" />
-        <Ring value={cleared} max={followUpsTotal} label="Follow-ups" />
+      <div className={`mt-5 grid gap-x-2 gap-y-5 ${rings.length === 4 ? "grid-cols-2" : "grid-cols-3"}`}>
+        {rings.map(({ key, label }) => (
+          <div key={key} className="flex min-w-0 flex-col items-center">
+            <Ring value={values[key]} max={targets[key]} label={label} />
+            <Pace
+              ringKey={key}
+              value={values[key]}
+              target={targets[key]}
+              progress={progress}
+              streak={streaks[key] + (isHit(values[key], targets[key]) ? 1 : 0)}
+              stillDue={key === "follow_ups" ? stillDue : 0}
+            />
+          </div>
+        ))}
       </div>
-      <p className="mt-3 text-center text-[11px] text-muted/80">Counted from what you log on leads.</p>
+      <p className="mt-4 text-center text-[11px] text-muted/80">
+        Counted live from what you log on leads. Pace = share of your day ({formatTime(PACE_START)} on).
+        {!upgraded && " Run migration 008 for New leads + per-day targets."}
+      </p>
 
       <AnimatePresence initial={false}>
         {open && (
@@ -268,6 +389,128 @@ function TargetsCard({
           </motion.div>
         )}
       </AnimatePresence>
+    </section>
+  );
+}
+
+// "By now you should be at 15 — you're at 18, ahead" + streak, under each ring.
+function Pace({
+  ringKey,
+  value,
+  target,
+  progress,
+  streak,
+  stillDue,
+}: {
+  ringKey: RingKey;
+  value: number;
+  target: number;
+  progress: number | null;
+  streak: number;
+  stillDue: number;
+}) {
+  const hit = isHit(value, target);
+  let line1: string | null = null;
+  let line2: React.ReactNode = null;
+  if (target <= 0) {
+    line2 = <span className="text-muted">Day off</span>;
+  } else if (hit) {
+    line2 = <span className="font-medium text-hit">Target hit ✓</span>;
+  } else if (progress !== null) {
+    if (progress <= 0) {
+      line2 = <span className="text-muted">Pace starts {formatTime(PACE_START)}</span>;
+    } else {
+      const should = expectedByNow(target, progress);
+      const diff = value - should;
+      line1 = `By now you should be at ${should}`;
+      line2 =
+        diff > 0 ? (
+          <span className="font-medium text-chiffon">You&apos;re at {value}, ahead by {diff}</span>
+        ) : diff === 0 ? (
+          <span className="font-medium text-chiffon">You&apos;re at {value}, on pace</span>
+        ) : (
+          <span className="font-medium text-accent-soft">You&apos;re at {value}, behind by {-diff}</span>
+        );
+    }
+  }
+
+  return (
+    <div className="mt-2 min-h-[44px] w-full text-center text-[11px] leading-snug">
+      {line1 && <p className="text-muted">{line1}</p>}
+      {line2 && (
+        <motion.p key={`${ringKey}-${hit}`} initial={{ opacity: 0, y: 3 }} animate={{ opacity: 1, y: 0 }} className="tabular-nums">
+          {line2}
+        </motion.p>
+      )}
+      {streak > 0 && (
+        <p className="mt-0.5 font-medium text-hit/90">
+          🔥 {streak} day{streak === 1 ? "" : "s"} in a row
+        </p>
+      )}
+      {stillDue > 0 && !hit && <p className="mt-0.5 text-muted/80">{stillDue} still due</p>}
+    </div>
+  );
+}
+
+// ---------- Today's activity (live) ----------
+
+function clock(iso: string) {
+  return new Intl.DateTimeFormat("en-IN", { timeZone: TIMEZONE, hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+}
+
+function ActivityFeed({ feed, prior, live }: { feed: FeedItem[]; prior: Set<string>; live: boolean }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? feed : feed.slice(0, FEED_FIRST);
+  return (
+    <section className="rounded-2xl border border-line bg-card p-5 md:p-6">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-lg font-semibold tracking-tight text-ink">Today&apos;s activity</h2>
+        <span className="flex items-center gap-1.5 text-[11px] text-muted">
+          <span
+            aria-hidden
+            className={`h-1.5 w-1.5 rounded-full ${live ? "bg-hit shadow-[0_0_8px_rgba(74,222,128,0.8)]" : "bg-line"}`}
+          />
+          {live ? "Live" : "Connecting…"}
+        </span>
+      </div>
+      {feed.length === 0 ? (
+        <p className="mt-3 text-sm text-muted">Nothing logged yet today. Every WhatsApp, call and email shows up here.</p>
+      ) : (
+        <ul className="mt-3 divide-y divide-line/70">
+          <AnimatePresence initial={false}>
+            {shown.map((a) => (
+              <motion.li
+                key={a.id.startsWith("temp-") ? `${a.lead_id}-${a.type}-${a.created_at}` : a.id}
+                layout
+                initial={{ opacity: 0, y: -8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                className="flex items-center gap-3 py-2.5"
+              >
+                <span className="w-16 shrink-0 text-xs tabular-nums text-muted">{clock(a.created_at)}</span>
+                <Link href={`/leads?lead=${a.lead_id}`} className="min-w-0 flex-1 truncate text-sm text-ink hover:text-chiffon">
+                  {a.lead_name ?? "Lead"}
+                </Link>
+                <span className="shrink-0 text-xs text-muted">
+                  {activityLabel(a.type)}
+                  {OUTREACH_TYPES.includes(a.type) && prior.has(a.lead_id) && (
+                    <span className="ml-1 rounded-full bg-chiffon/10 px-1.5 py-0.5 text-[10px] text-chiffon">Follow-up</span>
+                  )}
+                </span>
+              </motion.li>
+            ))}
+          </AnimatePresence>
+        </ul>
+      )}
+      {feed.length > FEED_FIRST && (
+        <button
+          type="button"
+          onClick={() => setAll((v) => !v)}
+          className="mt-2 h-10 w-full rounded-xl border border-line text-sm font-medium text-muted transition-colors hover:text-ink"
+        >
+          {all ? "Show less" : `Show all ${feed.length}`}
+        </button>
+      )}
     </section>
   );
 }

@@ -3,6 +3,7 @@ import { todayISO } from "@/lib/date";
 import { DEFAULT_SETTINGS, PAYMENT_COLUMNS, monthOf, type Payment, type Settings } from "@/lib/money";
 import { loadRates } from "@/lib/fx";
 import { loadMonthGoal } from "@/lib/goals";
+import { loadTargetSettings } from "@/lib/targets-data";
 import { createClient } from "@/lib/supabase/server";
 import { MoneyBoard, type LeadOption } from "./money-board";
 
@@ -15,30 +16,30 @@ export async function MoneySection() {
 
   const claims = await supabase.auth.getClaims();
   const userId = claims.data?.claims.sub ?? "";
-  const [payments, settings, leads, fx, goal] = await Promise.all([
+  const [payments, settings, leads, fx, goal, targetInfo] = await Promise.all([
     supabase.from("payments").select(PAYMENT_COLUMNS).order("created_at", { ascending: false }),
-    supabase
-      .from("settings")
-      .select("monthly_goal_inr, target_whatsapps, target_calls, target_emails")
-      .maybeSingle(),
+    supabase.from("settings").select("monthly_goal_inr").maybeSingle(),
     supabase
       .from("leads")
       .select("id, clinic_name, billing_name, status, quote_amount, quote_currency, care_plan_monthly")
       .order("clinic_name", { ascending: true }),
     loadRates(supabase, userId),
     loadMonthGoal(supabase, monthOf(today)),
+    loadTargetSettings(supabase),
   ]);
 
   const s = settings.data;
   const monthGoal = goal ?? (s ? Number(s.monthly_goal_inr) : DEFAULT_SETTINGS.monthly_goal_inr);
-  const cleanSettings: Settings = s
-    ? {
-        monthly_goal_inr: monthGoal,
-        target_whatsapps: s.target_whatsapps,
-        target_calls: s.target_calls,
-        target_emails: s.target_emails,
-      }
-    : { ...DEFAULT_SETTINGS, monthly_goal_inr: monthGoal };
+  const t = targetInfo.settings;
+  const cleanSettings: Settings = {
+    monthly_goal_inr: monthGoal,
+    target_whatsapps: t.whatsapps,
+    target_calls: t.calls,
+    target_emails: t.emails,
+    target_new_leads: t.new_leads,
+    target_follow_ups: t.follow_ups,
+    weekday_targets: t.weekday,
+  };
 
   return (
     <MoneyBoard
@@ -46,6 +47,7 @@ export async function MoneySection() {
       today={today}
       initialPayments={((payments.data ?? []) as Payment[]).map((p) => ({ ...p, amount: Number(p.amount) }))}
       initialSettings={cleanSettings}
+      targetsUpgraded={targetInfo.upgraded}
       initialFx={{ rates: fx.rates, updatedAt: fx.updatedAt }}
       leads={(leads.data ?? []) as LeadOption[]}
       loadError={Boolean(payments.error || settings.error)}

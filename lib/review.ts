@@ -45,6 +45,155 @@ export function reviewRanges(monday: string, today: string) {
   return { thisWeek, lastWeek, running, sunday };
 }
 
+// ---------- any period: Day / Week / Month / Custom ----------
+
+export type Period = "day" | "week" | "month" | "custom";
+
+export const PERIODS: { key: Period; label: string }[] = [
+  { key: "day", label: "Day" },
+  { key: "week", label: "Week" },
+  { key: "month", label: "Month" },
+  { key: "custom", label: "Custom" },
+];
+
+export type PeriodView = {
+  period: Period;
+  title: string; // "Thu, 10 Dec 2026" / "7 – 13 Dec" / "December 2026" / "1 Nov – 10 Dec"
+  current: Range; // what's counted (ends today while the period is still running)
+  previous: Range; // what it's compared with
+  running: boolean;
+  compareNote: string;
+  prevWord: string; // "yesterday", "last week", "last month", "the period before"
+  prevHref: string;
+  nextHref: string | null; // null = can't go into the future
+  anchor: string; // first day of the full period
+  end: string; // last day of the full period
+};
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const validDay = (v: string | undefined) => (v && ISO.test(v) && !Number.isNaN(Date.parse(v)) ? v : null);
+
+export function monthStart(iso: string) {
+  return `${iso.slice(0, 7)}-01`;
+}
+
+export function monthEnd(iso: string) {
+  const [y, m] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+}
+
+// "December 2026"
+export function monthTitle(iso: string) {
+  return fmt(monthStart(iso), { month: "long", year: "numeric" });
+}
+
+// "Thu, 10 Dec 2026"
+export function dayTitle(iso: string) {
+  return fmt(iso, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+}
+
+// Read ?period=…&date=…&from=…&to=… (and the old ?week=…) into one view. Never in the future.
+export function periodView(
+  q: { period?: string; date?: string; from?: string; to?: string; week?: string },
+  today: string,
+): PeriodView {
+  const period: Period =
+    q.period === "day" || q.period === "month" || q.period === "custom" || q.period === "week" ? q.period : "week";
+  const clamp = (d: string) => (d > today ? today : d);
+
+  if (period === "day") {
+    const d = clamp(validDay(q.date) ?? today);
+    const prev = addDays(d, -1);
+    return {
+      period,
+      title: dayTitle(d),
+      current: { from: d, to: d },
+      previous: { from: prev, to: prev },
+      running: d === today,
+      compareNote: d === today ? "Today so far vs all of yesterday" : `vs the day before (${fmt(prev, { weekday: "short", day: "numeric", month: "short" })})`,
+      prevWord: d === today ? "yesterday" : "the day before",
+      prevHref: `/review?period=day&date=${prev}`,
+      nextHref: d >= today ? null : `/review?period=day&date=${addDays(d, 1)}`,
+      anchor: d,
+      end: d,
+    };
+  }
+
+  if (period === "month") {
+    const raw = q.date && /^\d{4}-\d{2}$/.test(q.date) ? `${q.date}-01` : (validDay(q.date) ?? today);
+    const first = monthStart(clamp(raw));
+    const last = monthEnd(first);
+    const running = today >= first && today <= last;
+    const current: Range = { from: first, to: running ? today : last };
+    const prevFirst = monthStart(addDays(first, -1));
+    const prevLast = monthEnd(prevFirst);
+    const span = daysBetween(current.from, current.to);
+    const prevTo = addDays(prevFirst, span) > prevLast ? prevLast : addDays(prevFirst, span);
+    const previous: Range = running ? { from: prevFirst, to: prevTo } : { from: prevFirst, to: prevLast };
+    const nextFirst = addDays(last, 1);
+    return {
+      period,
+      title: monthTitle(first),
+      current,
+      previous,
+      running,
+      compareNote: running
+        ? `So far (${rangeLabel(current)}) vs the same days last month`
+        : `vs ${monthTitle(prevFirst)}`,
+      prevWord: "last month",
+      prevHref: `/review?period=month&date=${prevFirst.slice(0, 7)}`,
+      nextHref: nextFirst > today ? null : `/review?period=month&date=${nextFirst.slice(0, 7)}`,
+      anchor: first,
+      end: last,
+    };
+  }
+
+  if (period === "custom") {
+    let from = clamp(validDay(q.from) ?? addDays(today, -29));
+    let to = clamp(validDay(q.to) ?? today);
+    if (from > to) [from, to] = [to, from];
+    // Max one year per report (keeps it fast on phone).
+    if (daysBetween(from, to) > 365) from = addDays(to, -365);
+    const len = daysBetween(from, to) + 1;
+    const previous: Range = { from: addDays(from, -len), to: addDays(from, -1) };
+    const nextFrom = addDays(to, 1);
+    return {
+      period,
+      title: `${fmt(from, { day: "numeric", month: "short", year: from.slice(0, 4) === to.slice(0, 4) ? undefined : "numeric" })} – ${fmt(to, { day: "numeric", month: "short", year: "numeric" })}`,
+      current: { from, to },
+      previous,
+      running: to === today,
+      compareNote: `${len} day${len === 1 ? "" : "s"} vs the ${len} days before (${rangeLabel(previous)})`,
+      prevWord: "the period before",
+      prevHref: `/review?period=custom&from=${previous.from}&to=${previous.to}`,
+      nextHref: nextFrom > today ? null : `/review?period=custom&from=${nextFrom}&to=${clamp(addDays(to, len))}`,
+      anchor: from,
+      end: to,
+    };
+  }
+
+  // Week (Mon–Sun). ?week= or ?date= is any day of the week.
+  const thisMonday = weekStart(today);
+  const asked = validDay(q.week) ?? validDay(q.date);
+  const monday = asked ? (weekStart(asked) > thisMonday ? thisMonday : weekStart(asked)) : thisMonday;
+  const { thisWeek, lastWeek, running, sunday } = reviewRanges(monday, today);
+  return {
+    period: "week",
+    title: rangeLabel({ from: monday, to: sunday }),
+    current: thisWeek,
+    previous: lastWeek,
+    running,
+    compareNote: running
+      ? `So far (${weekdaysLabel(thisWeek)}) vs the same days last week`
+      : `vs the week before (${rangeLabel(lastWeek)})`,
+    prevWord: "last week",
+    prevHref: `/review?period=week&date=${addDays(monday, -7)}`,
+    nextHref: monday === thisMonday ? null : `/review?period=week&date=${addDays(monday, 7)}`,
+    anchor: monday,
+    end: sunday,
+  };
+}
+
 // ---------- rows the server loads ----------
 
 export type ActivityRow = { lead_id: string; type: ActivityType; created_at: string };
@@ -94,6 +243,7 @@ export type WeekStats = {
 const inRange = (day: string, r: Range) => day >= r.from && day <= r.to;
 const istDay = (iso: string) => todayISO(new Date(iso));
 
+// Works for any range (day, week, month, custom).
 export function weekStats(rows: ReviewRows, r: Range, rates: Rates): WeekStats {
   const acts = rows.activities.filter((a) => inRange(istDay(a.created_at), r));
   const work = rows.work.filter((w) => inRange(w.date, r));
@@ -151,3 +301,5 @@ export function weekStats(rows: ReviewRows, r: Range, rates: Rates): WeekStats {
     bestNiche,
   };
 }
+
+export const periodStats = weekStats;

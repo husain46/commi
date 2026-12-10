@@ -1,6 +1,6 @@
 # PROGRESS — what exists now
 
-Updated after each step of `FINAL-PLAN.md`. Last update: **Step H — Final polish** (2026-12-08). Step F (push notifications) skipped for now.
+Updated after each step of `FINAL-PLAN.md`. Last update: **Targets, live pace, calendar, audit log, reports** (2026-12-10). Step F (push notifications) skipped for now.
 
 ## Done
 
@@ -16,6 +16,7 @@ Updated after each step of `FINAL-PLAN.md`. Last update: **Step H — Final poli
 | F | **Skipped for now** (push notifications) |
 | G | `/review` weekly review (this week vs last week, ↑/↓, week arrows), CSV backup (.zip), `leads.won_at` |
 | H | Quick-add lead (floating + on phone, Ctrl+K / ⌘K on laptop), confetti on Won + monthly goal, pulsing skeletons, first-run empty states |
+| I | Targets upgrade (new leads, follow-ups, per weekday, daily snapshots), live pace + Today's activity (Realtime) + ring streaks, `/calendar` archive + day view, audit log, `/review` Day/Week/Month/Custom + Download PDF |
 
 ## Pages
 
@@ -72,6 +73,17 @@ Updated after each step of `FINAL-PLAN.md`. Last update: **Step H — Final poli
 - Phone: room at the bottom for the + button, no tap delay / double-tap zoom on buttons and fields.
 - PWA unchanged: manifest `display: standalone`, icons + manifest open without login.
 
+## Targets, pace, calendar, audit, reports (step I)
+
+- **Targets** (Money → Settings): WhatsApps, Calls, Emails, **New leads**, **Follow-ups**. Toggle **Different targets per weekday** → Mon–Sun tabs, each with its own 5 numbers (only days that differ are saved in `settings.weekday_targets`).
+- **Snapshots** (`daily_targets`): today's targets are saved the first time Home loads each day; saving Settings rewrites only today's. Past days (rings streaks, day view, calendar) are judged against the snapshot, else that weekday's settings.
+- **Home rings**: Messages, Calls, Follow-ups, New leads (2×2 grid). Under each: "By now you should be at X" + "You're at Y, ahead by N / behind by N / on pace". Pace = share of the working day 9:30 AM → 11:30 PM IST (`PACE_START`/`PACE_END` in `lib/targets.ts`). Hit → ring + number turn green, "Target hit ✓", **🔥 N days in a row** (last 30 days; a target-0 day doesn't break it).
+- **Today's activity** (Home, under Today's Moves): time · lead · action (+ Follow-up tag), newest first, "Live" dot. Supabase Realtime on `activities` + `leads` → logging on the phone shows on the laptop instantly and the rings move.
+- **`/calendar`** (sidebar, More on phone): month grid coloured by Day Score (<50, 50+, 70+, 85+), white dots = meetings, green dots = wins, today ringed red, ‹ › months (`?month=YYYY-MM`). ▸ icon left of each week → `/review?period=week`. **Month summary** = same tiles as Review, ↑/↓ vs last month (same days if the month is running) + "Full report / PDF →".
+- **`/calendar/YYYY-MM-DD`** (day view, ‹ › days): Day Score (saved or worked out), targets vs done (that day's targets), prayers + Quran, tasks done / missed, every call/message/follow-up with time + lead, meetings, pipeline moves (wins, stage changes, new leads), money received (₹ total), **Changes** (audit log), links to Week review + Day report.
+- **Audit log** (`audit_log`, written only by DB triggers, app can only read): lead added / edited (changed fields, before → after) / stage changed / deleted, payment added / paid, targets changed. Auto-updates from logging (last contact, follow-up count, next follow-up…) are skipped — they're already on the timeline.
+- **`/review`**: Day / Week / Month / Custom switch (`?period=day|week|month|custom&date=…` or `&from=…&to=…`, custom max 1 year), ‹ › for each, compare vs the period before (same days if still running). **Download PDF** = print layout (white page, no nav) → "Save as PDF". Old `?week=` links still work. Backup card unchanged.
+
 ## Currency rates (`lib/fx.ts`)
 
 - Source: `https://open.er-api.com/v6/latest/INR` (free, no key). Stored in `fx_rates` (`currency`, `rate_to_inr` = ₹ per 1 unit, `updated_at`).
@@ -113,8 +125,9 @@ Updated after each step of `FINAL-PLAN.md`. Last update: **Step H — Final poli
   - `004_monthly_goals.sql` — `monthly_goals` (`month` 'YYYY-MM', `goal_inr`, RLS), December 2026 = ₹1,00,000. Without it the app falls back to `settings.monthly_goal_inr`.
   - `006_meetings.sql` — `meetings` (`lead_id`, `title`, `starts_at` timestamptz, `duration` minutes, `link`, `client_timezone` IANA, `notes`, `outcome` scheduled/done/no_show). RLS. Without it: `/meetings` shows a setup note, Home hides the card.
   - `007_won_at.sql` — `leads.won_at` (timestamptz) set by a trigger whenever a lead moves to Won (cleared if moved out); existing Won leads backfilled with last contact / created date. Without it: Wins show 0 + "Run migration 007".
+  - `008_targets_calendar_audit.sql` — `settings.target_new_leads`, `target_follow_ups`, `weekday_targets` (jsonb); `daily_targets` (RLS); Realtime on `activities` + `leads`; `audit_log` (read-only for the app) + triggers on `leads`, `payments`, `settings`. Without it: 3 rings, no per-weekday targets, no snapshots, no Changes.
   - `005_schedule.sql` — `tasks.time` ('HH:MM'), `tasks.priority` (high/normal/low), `time_blocks` (`title`, `start_time`/`end_time` = 'HH:MM' or prayer key, `category`), `day_scores` (`date`, `score` + 4 parts). RLS. Without it: default plan shown read-only, tasks without time/priority, scores computed but not saved.
-- Tables: `deen_log`, `daily_work`, `tasks`, `leads`, `payments`, `settings`, `activities`, `message_templates`, `fx_rates`, `monthly_goals`, `time_blocks`, `day_scores`, `meetings`.
+- Tables: `deen_log`, `daily_work`, `tasks`, `leads`, `payments`, `settings`, `activities`, `message_templates`, `fx_rates`, `monthly_goals`, `time_blocks`, `day_scores`, `meetings`, `daily_targets`, `audit_log`.
 
 ## Key files
 
@@ -136,9 +149,11 @@ Updated after each step of `FINAL-PLAN.md`. Last update: **Step H — Final poli
 - `components/schedule/` — `now-card.tsx`, `task-list.tsx` (tasks + Carry over, `now` / `full`), `schedule-board.tsx` (plan + block editor), `day-score-card.tsx`, `schedule-section.tsx`, `use-now.ts` (ticking clock + midnight refresh).
 - `lib/meetings.ts` — Meeting type, timezones (country → zone, abbreviations, all-zones list), wall time ↔ moment, "IST · client" label, phase + countdown, `fetchMeetings`, `saveOutcome`, `moveStage`.
 - `components/meetings/` — `meeting-editor.tsx` (book/edit, inline or in a slide-over), `meeting-item.tsx` (row: countdown, Join, outcome, stage), `use-meetings.ts` (state + actions), `meetings-today.tsx` (Home card), `meetings-board.tsx` + `meetings-section.tsx` (`/meetings`). `components/leads/lead-meetings.tsx` (lead panel).
-- `lib/review.ts` — week start (Monday), ranges (same-days compare), `weekStats`, best niche. `lib/backup.ts` — CSV + tiny zip writer.
+- `lib/review.ts` — week start (Monday), `periodView` (Day/Week/Month/Custom + compare range), `periodStats`, best niche. `lib/review-data.ts` — loads rows for a range.
+- `lib/targets.ts` (targets per weekday, counting, streaks, pace) · `lib/targets-data.ts` (load settings, snapshots, day counts) · `lib/audit.ts` (labels, before → after lines) · `lib/calendar.ts` (month weeks, heat colours).
+- `components/calendar/` — `calendar-section.tsx` + `calendar-board.tsx` (`/calendar`), `day-section.tsx` + `day-view.tsx` (`/calendar/[day]`). `lib/backup.ts` — CSV + tiny zip writer.
 - `components/review/` — `review-section.tsx` (server loader), `review-board.tsx` (card + tiles), `backup-button.tsx`. `app/api/backup/route.ts`.
-- `components/app-shell.tsx` — mobile bottom nav: Home, Leads, Schedule, Money + **More** (Meetings, Weekly review). Quick-add (+ / Ctrl+K) lives here.
+- `components/app-shell.tsx` — mobile bottom nav: Home, Leads, Schedule, Money + **More** (Meetings, Calendar, Review). Quick-add (+ / Ctrl+K) lives here.
 - `components/quick-add-lead.tsx` — quick-add dialog, floating +, sidebar button, `openQuickAdd()`. `lib/confetti.ts` + `components/goal-confetti.tsx`.
 - Removed (replaced by the Command Center): old Deen card, Work counters card, Follow-ups today card.
 

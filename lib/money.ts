@@ -1,5 +1,7 @@
 // Shared Money types + helpers (safe to import from server and client).
 
+import type { DayTargets, TargetSettings, Weekday } from "./targets";
+
 // Any ISO currency code, e.g. "INR", "USD", "EUR", "AED".
 export type Currency = string;
 export type PaymentType = "website" | "care_plan";
@@ -30,6 +32,10 @@ export type Settings = {
   target_whatsapps: number;
   target_calls: number;
   target_emails: number;
+  target_new_leads: number;
+  target_follow_ups: number;
+  // Only the weekdays with their own targets, e.g. { sat: { whatsapps: 10, … } }.
+  weekday_targets: Partial<Record<Weekday, DayTargets>>;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -37,7 +43,22 @@ export const DEFAULT_SETTINGS: Settings = {
   target_whatsapps: 20,
   target_calls: 10,
   target_emails: 20,
+  target_new_leads: 5,
+  target_follow_ups: 10,
+  weekday_targets: {},
 };
+
+// Settings → the TargetSettings shape used by lib/targets.
+export function settingsTargets(s: Settings): TargetSettings {
+  return {
+    whatsapps: s.target_whatsapps,
+    calls: s.target_calls,
+    emails: s.target_emails,
+    new_leads: s.target_new_leads,
+    follow_ups: s.target_follow_ups,
+    weekday: s.weekday_targets,
+  };
+}
 
 export const TYPE_LABEL: Record<PaymentType, string> = { website: "Website", care_plan: "Care plan" };
 

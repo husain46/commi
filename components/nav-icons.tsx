@@ -89,3 +89,17 @@ export function MoreIcon({ className }: IconProps) {
     </svg>
   );
 }
+
+export function CalendarIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <rect x="3" y="4.5" width="18" height="16" rx="2.5" />
+      <path d="M3 9.5h18M8 2.5v4M16 2.5v4" />
+      <circle cx="8" cy="14" r="0.9" fill="currentColor" />
+      <circle cx="12" cy="14" r="0.9" fill="currentColor" />
+      <circle cx="16" cy="14" r="0.9" fill="currentColor" />
+      <circle cx="8" cy="17.5" r="0.9" fill="currentColor" />
+      <circle cx="12" cy="17.5" r="0.9" fill="currentColor" />
+    </svg>
+  );
+}

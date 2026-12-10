@@ -74,7 +74,7 @@ export function Ring({
             cy={size / 2}
             r={r}
             fill="none"
-            stroke={hit ? "#fffacd" : "#b81104"}
+            stroke={hit ? "#4ade80" : "#b81104"}
             strokeWidth={stroke}
             strokeLinecap="round"
             initial={{ pathLength: 0 }}
@@ -85,7 +85,7 @@ export function Ring({
         </svg>
         <div className="absolute inset-0 grid place-items-center">
           <span className="text-center leading-none">
-            <span className={`block text-lg font-semibold ${hit ? "text-chiffon" : "text-ink"}`}>
+            <span className={`block text-lg font-semibold transition-colors ${hit ? "text-hit" : "text-ink"}`}>
               <CountUp value={value} />
             </span>
             <span className="mt-0.5 block text-[11px] tabular-nums text-muted">/ {max}</span>

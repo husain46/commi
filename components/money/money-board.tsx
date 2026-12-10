@@ -13,6 +13,7 @@ import {
   lastMonths,
   monthLabel,
   monthOf,
+  settingsTargets,
   toINR,
   type FxSnapshot,
   type Payment,
@@ -21,6 +22,7 @@ import {
   type Settings,
 } from "@/lib/money";
 import { saveMonthGoal } from "@/lib/goals";
+import { saveTodaySnapshot } from "@/lib/targets-data";
 import { GoalConfetti } from "@/components/goal-confetti";
 import { createClient } from "@/lib/supabase/client";
 import { IncomeChart } from "./income-chart";
@@ -43,6 +45,7 @@ type Props = {
   initialPayments: Payment[];
   initialSettings: Settings;
   initialFx: FxSnapshot; // live ₹ rates + when they were fetched
+  targetsUpgraded: boolean; // migration 008 run → new leads / follow-ups / weekday targets can be saved
   leads: LeadOption[];
   loadError: boolean;
 };
@@ -53,7 +56,7 @@ type PanelState = { id: string | null } | null; // id null → new payment
 const spring = { type: "spring", stiffness: 420, damping: 34 } as const;
 const FILTER_LABEL: Record<Filter, string> = { all: "All", pending: "Pending", paid: "Paid" };
 
-export function MoneyBoard({ userId, today, initialPayments, initialSettings, initialFx, leads, loadError }: Props) {
+export function MoneyBoard({ userId, today, initialPayments, initialSettings, initialFx, targetsUpgraded, leads, loadError }: Props) {
   const supabase = useMemo(() => createClient(), []);
   const [payments, setPayments] = useState(initialPayments);
   const [settings, setSettings] = useState(initialSettings);
@@ -160,10 +163,22 @@ export function MoneyBoard({ userId, today, initialPayments, initialSettings, in
   }
 
   async function saveSettings(next: Settings): Promise<string | null> {
-    const { error } = await supabase.from("settings").upsert({ user_id: userId, ...next }, { onConflict: "user_id" });
+    const base = {
+      user_id: userId,
+      monthly_goal_inr: next.monthly_goal_inr,
+      target_whatsapps: next.target_whatsapps,
+      target_calls: next.target_calls,
+      target_emails: next.target_emails,
+    };
+    const row = targetsUpgraded
+      ? { ...base, target_new_leads: next.target_new_leads, target_follow_ups: next.target_follow_ups, weekday_targets: next.weekday_targets }
+      : base;
+    const { error } = await supabase.from("settings").upsert(row, { onConflict: "user_id" });
     if (error) return "Couldn't save settings — check your connection.";
     // The goal is stored per month too (the home page reads this month's).
     await saveMonthGoal(supabase, userId, thisMonth, next.monthly_goal_inr);
+    // Today follows the new targets; past days keep the targets they had.
+    if (targetsUpgraded) await saveTodaySnapshot(supabase, userId, today, settingsTargets(next));
     setSettings(next);
     closeSettings();
     return null;
@@ -333,6 +348,7 @@ export function MoneyBoard({ userId, today, initialPayments, initialSettings, in
           <SettingsModal
             key="settings"
             settings={settings}
+            targetsUpgraded={targetsUpgraded}
             fx={fx}
             onRatesRefreshed={setFx}
             onClose={closeSettings}

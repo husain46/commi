@@ -9,8 +9,9 @@ import { SCORE_COLUMNS, SCORE_DAYS, computeDayScore, scoreStreak, type DayScore 
 import { PRAYERS, prayersDone, type PrayerTimes } from "./deen";
 import { MESSAGE_TYPES, OUTREACH_TYPES, startOfDayISO } from "./home";
 import { isOpen, type LeadStatus } from "./leads";
-import { DEFAULT_SETTINGS } from "./money";
 import { BLOCK_COLUMNS, DEFAULT_BLOCKS, type TimeBlock } from "./schedule";
+import { ringTargets, targetsFor } from "./targets";
+import { loadSnapshots, loadTargetSettings } from "./targets-data";
 import { fetchTasks, sortTasks, type Task } from "./tasks";
 
 // Unfinished tasks from this many days back show in "Carry over".
@@ -23,26 +24,25 @@ export async function loadDay(supabase: SupabaseClient, userId: string, today: s
   const fromScores = addDays(today, -SCORE_DAYS);
   const yesterday = addDays(today, -1);
 
-  const [settings, blocksRes, tasksRes, savedScores] = await Promise.all([
-    supabase
-      .from("settings")
-      .select("fajr_time, dhuhr_time, asr_time, maghrib_time, isha_time, target_whatsapps, target_calls, target_emails")
-      .maybeSingle(),
+  const [settings, blocksRes, tasksRes, savedScores, targetSettings, snapshots] = await Promise.all([
+    supabase.from("settings").select("fajr_time, dhuhr_time, asr_time, maghrib_time, isha_time").maybeSingle(),
     supabase.from("time_blocks").select(BLOCK_COLUMNS).order("created_at", { ascending: true }),
     fetchTasks(supabase, fromTasks, today),
     supabase.from("day_scores").select(SCORE_COLUMNS).gte("date", fromScores).lte("date", yesterday),
+    loadTargetSettings(supabase),
+    loadSnapshots(supabase, fromScores, today),
   ]);
 
   const s = settings.data as Record<string, string | number | null> | null;
   const times = Object.fromEntries(
     PRAYERS.map((p) => [p.key, (s?.[`${p.key}_time`] as string) || DEFAULT_PRAYER_TIMES[p.key]]),
   ) as PrayerTimes;
-  const targets: Targets = {
-    messages:
-      Number(s?.target_whatsapps ?? DEFAULT_SETTINGS.target_whatsapps) +
-      Number(s?.target_emails ?? DEFAULT_SETTINGS.target_emails),
-    calls: Number(s?.target_calls ?? DEFAULT_SETTINGS.target_calls),
+  // Each day is judged against the targets you had that day (snapshot), else Settings for that weekday.
+  const targetsOn = (date: string): Targets => {
+    const r = ringTargets(snapshots.get(date) ?? targetsFor(date, targetSettings.settings));
+    return { messages: r.messages, calls: r.calls };
   };
+  const targets = targetsOn(today);
 
   // ---------- time blocks (first visit → save the default day) ----------
   let blocks = (blocksRes.data ?? []) as TimeBlock[];
@@ -70,7 +70,7 @@ export async function loadDay(supabase: SupabaseClient, userId: string, today: s
   const dates = Array.from({ length: SCORE_DAYS }, (_, i) => addDays(today, -(i + 1))); // newest first
   const missing = dates.filter((d) => !have.has(d));
   if (missing.length) {
-    const fresh = await computeScores(supabase, missing, all, targets);
+    const fresh = await computeScores(supabase, missing, all, targetsOn);
     for (const d of fresh) have.set(d.date, d);
     if (scoresTableOk && fresh.length) {
       await supabase
@@ -104,7 +104,7 @@ async function computeScores(
   supabase: SupabaseClient,
   dates: string[],
   tasks: Task[],
-  targets: Targets,
+  targetsOn: (date: string) => Targets,
 ): Promise<DayScore[]> {
   const oldest = [...dates].sort()[0];
   const newest = [...dates].sort().at(-1)!;
@@ -166,7 +166,7 @@ async function computeScores(
       prayers: prayersDone(deenBy.get(date) ?? {}),
       messages: day.filter((a) => MESSAGE_TYPES.includes(a.type)).length + Number(w?.whatsapps ?? 0) + Number(w?.emails ?? 0),
       calls: day.filter((a) => a.type === "call").length + Number(w?.calls ?? 0),
-      targets,
+      targets: targetsOn(date),
       tasksDone: dayTasks.filter((t) => t.done).length,
       tasksTotal: dayTasks.length,
       cleared,

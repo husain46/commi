@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { Logo } from "./logo";
 import { LogoutButton } from "./logout-button";
 import { QuickAddButton, QuickAddLead } from "./quick-add-lead";
-import { LeadsIcon, MeetingsIcon, MoneyIcon, MoreIcon, ReviewIcon, ScheduleIcon, TodayIcon } from "./nav-icons";
+import { CalendarIcon, LeadsIcon, MeetingsIcon, MoneyIcon, MoreIcon, ReviewIcon, ScheduleIcon, TodayIcon } from "./nav-icons";
 
 const NAV = [
   { href: "/", label: "Home", Icon: TodayIcon },
@@ -19,9 +19,10 @@ const NAV = [
 // Less used pages: in the sidebar on laptop, under "More" on phone.
 const MORE = [
   { href: "/meetings", label: "Meetings", Icon: MeetingsIcon },
-  { href: "/review", label: "Weekly review", Icon: ReviewIcon },
+  { href: "/calendar", label: "Calendar", Icon: CalendarIcon },
+  { href: "/review", label: "Review", Icon: ReviewIcon },
 ] as const;
-const SIDEBAR = [...NAV.slice(0, 3), MORE[0], NAV[3], MORE[1]];
+const SIDEBAR = [...NAV.slice(0, 3), MORE[0], MORE[1], NAV[3], MORE[2]];
 
 const pillSpring = { type: "spring", stiffness: 420, damping: 34 } as const;
 
@@ -33,9 +34,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
 
   return (
-    <div className="min-h-dvh md:flex">
+    <div className="min-h-dvh md:flex print:block">
       {/* ---------- Desktop sidebar ---------- */}
-      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-line px-4 py-6 md:flex">
+      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-line px-4 py-6 md:flex print:hidden">
         <Link href="/" className="px-2">
           <Logo />
         </Link>
@@ -82,7 +83,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* ---------- Mobile top bar ---------- */}
-      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-line bg-base/80 px-5 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur-xl md:hidden">
+      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-line bg-base/80 px-5 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur-xl md:hidden print:hidden">
         <Link href="/">
           <Logo />
         </Link>
@@ -90,14 +91,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </header>
 
       {/* ---------- Page ---------- */}
-      <main className="min-w-0 flex-1 px-5 pb-[calc(9.5rem+env(safe-area-inset-bottom))] pt-6 md:px-10 md:pb-12 md:pt-10">
+      <main className="min-w-0 flex-1 px-5 pb-[calc(9.5rem+env(safe-area-inset-bottom))] pt-6 md:px-10 md:pb-12 md:pt-10 print:p-0">
         <div className="mx-auto w-full max-w-5xl">{children}</div>
       </main>
 
       <QuickAddLead />
 
       {/* ---------- Mobile bottom nav ---------- */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-base/85 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur-xl md:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-base/85 print:hidden px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur-xl md:hidden">
         <ul className="mx-auto flex max-w-md items-stretch justify-around">
           {NAV.map(({ href, label, Icon }) => {
             const active = isActive(pathname, href);

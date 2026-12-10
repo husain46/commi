@@ -62,7 +62,7 @@ export function QuickAddLead() {
         onClick={() => setOpen(true)}
         whileTap={{ scale: 0.9 }}
         aria-label="Quick add lead"
-        className="fixed right-4 z-30 grid h-14 w-14 place-items-center rounded-full bg-accent text-chiffon shadow-[0_12px_32px_-8px_rgba(184,17,4,0.9)] md:hidden"
+        className="fixed right-4 z-30 grid h-14 w-14 place-items-center rounded-full bg-accent text-chiffon shadow-[0_12px_32px_-8px_rgba(184,17,4,0.9)] md:hidden print:hidden"
         style={{ bottom: "calc(5.25rem + env(safe-area-inset-bottom))" }}
       >
         <PlusIcon className="h-6 w-6" />
